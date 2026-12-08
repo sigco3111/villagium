@@ -245,7 +245,8 @@ function refreshUI() {
 }
 $('btn-view').onclick = () => setView(!inSample);
 $('btn-lang').onclick = () => { lang = lang === 'ko' ? 'en' : 'ko'; localStorage.setItem(LANG_KEY, lang); if (!save?.name || sim.name === t('ko').defaultName || sim.name === t('en').defaultName) sim.name = t(lang).defaultName; refreshUI(); };
-$('btn-new').onclick = () => { if (confirm(t(lang).confirmNew)) { localStorage.removeItem(SAVE_KEY); location.reload(); } };
+let noSave = false;
+$('btn-new').onclick = () => { if (confirm(t(lang).confirmNew)) { noSave = true; localStorage.removeItem(SAVE_KEY); location.reload(); } };
 
 const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.72, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xc8a050, transparent: true, opacity: 0.9, depthTest: false }));
 ring.renderOrder = 10; ring.visible = false; scene.add(ring);
@@ -417,12 +418,12 @@ function frame() {
   { const k = (keys.has('KeyE') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyQ') || keys.has('ArrowLeft') ? 1 : 0) + rotBtn; if (k) rotateView(k * 1.4 * dt); }
   controls.update();
   renderer.render(scene, camera);
-  if (elapsed - lastSave > 10) { lastSave = elapsed; localStorage.setItem(SAVE_KEY, JSON.stringify(sim.save())); }
+  if (!noSave && elapsed - lastSave > 10) { lastSave = elapsed; localStorage.setItem(SAVE_KEY, JSON.stringify(sim.save())); }
   requestAnimationFrame(frame);
 }
 if (selected >= 0) renderPanel();
 frame();
-addEventListener('visibilitychange', () => { if (document.hidden) localStorage.setItem(SAVE_KEY, JSON.stringify(sim.save())); });
+addEventListener('visibilitychange', () => { if (document.hidden && !noSave) localStorage.setItem(SAVE_KEY, JSON.stringify(sim.save())); });
 
 // debug hook for automated checks
 (window as unknown as Record<string, unknown>).__villagium = { sim, terrain, version: '0.3.0-m3', dayLength: DAY_SECONDS, names: NAMES, roleLabel: ROLE_LABEL, VILLAGE_R };
