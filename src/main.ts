@@ -202,7 +202,7 @@ function refreshUI() {
   $('btn-lang').textContent = d.lang;
   $('btn-new').textContent = d.newVillage;
   $('note').textContent = inSample ? d.sampleNote : d.note;
-  $('vname').textContent = sim.name;
+  $('vname').textContent = sim.name + ' · ' + t(lang).tiers[sim.tier];
   const sp = $('speed'); sp.innerHTML = '';
   for (const s of speeds) {
     const b = document.createElement('button');
@@ -300,6 +300,7 @@ function updateHud() {
   const d = t(lang), rs = sim.res;
   $('resbar').innerHTML = (['food', 'wood', 'stone', 'tools'] as const).map((k) => `<span>${d.res[k]}<b>${Math.floor(rs[k])}</b></span>`).join('');
   renderIv();
+  { const vn = sim.name + ' · ' + d.tiers[sim.tier]; if ($('vname').textContent !== vn) $('vname').textContent = vn; }
   const ev = sim.events[sim.events.length - 1];
   if (ev && ev.t !== lastEv) { lastEv = ev.t; cue(ev.key); $('toast').textContent = `${ev.kind ? d.kinds[ev.kind] + ' ' : ''}${d.ev[ev.key as keyof typeof d.ev] ?? ev.key}`; $('toast').classList.add('on'); toastT = 4; }
 }
