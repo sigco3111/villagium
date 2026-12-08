@@ -2,15 +2,29 @@ export type Lang = 'ko' | 'en';
 const T = {
   ko: {
     day: '일차', newVillage: '새 마을', view: '시안', viewBack: '마을', lang: 'EN',
-    pause: '정지', note: '시안 단계: 코드로 만든 주민과 건물입니다. 마을 화면은 이동만 보여 주는 뼈대입니다.',
+    pause: '정지', note: '주민이 스스로 일하고 집을 짓습니다. 주민을 눌러 보세요.',
     sampleNote: '외형 시안: 위 6종 건물, 아래 20명 주민 변주(직업별)', confirmNew: '현재 마을을 지우고 새 마을을 만들까요?',
     defaultName: '이름 없는 마을',
+    res: { food: '식량', wood: '목재', stone: '석재', tools: '도구' },
+    needs: { hunger: '배고픔', energy: '기력', mood: '기분' },
+    acts: { wander: '거니는 중', eat: '식사', sleep: '잠', farm: '농사', build: '건설', wood: '나무 모으기', stone: '돌 캐기', forage: '채집', trade: '교역', patrol: '순찰', play: '놀이', chat: '이야기' },
+    why: { hungry: '배가 고파서', tired: '지쳐서', night: '밤이라서', job: '맡은 일이라서', lowmood: '기분 전환', site: '지을 곳이 있어서', nothing: '할 일이 없어서', shortage: '자원이 모자라서' },
+    kinds: { house: '집', farm: '농장', store: '창고', smithy: '대장간', well: '우물', tower: '망루' },
+    ev: { built: '완공', needHouse: '집이 모자라 짓기 시작', needFood: '식량이 모자라 짓기 시작', needStore: '비축할 곳이 모자라 짓기 시작' },
+    homeless: '집 없음',
   },
   en: {
     day: 'Day', newVillage: 'New', view: 'Sample', viewBack: 'Village', lang: '한',
-    pause: 'Pause', note: 'Look sample stage: code-generated residents and buildings. The village view is a movement skeleton.',
+    pause: 'Pause', note: 'Residents work and build on their own. Tap one to look.',
     sampleNote: 'Look sample: 6 buildings above, 20 residents by role below', confirmNew: 'Discard this village and start a new one?',
     defaultName: 'Unnamed Village',
+    res: { food: 'Food', wood: 'Wood', stone: 'Stone', tools: 'Tools' },
+    needs: { hunger: 'Hunger', energy: 'Energy', mood: 'Mood' },
+    acts: { wander: 'Wandering', eat: 'Eating', sleep: 'Sleeping', farm: 'Farming', build: 'Building', wood: 'Gathering wood', stone: 'Quarrying', forage: 'Foraging', trade: 'Trading', patrol: 'Patrolling', play: 'Playing', chat: 'Chatting' },
+    why: { hungry: 'is hungry', tired: 'is tired', night: 'it is night', job: 'it is their job', lowmood: 'needs a lift', site: 'a site needs work', nothing: 'nothing to do', shortage: 'supplies are low' },
+    kinds: { house: 'House', farm: 'Farm', store: 'Storehouse', smithy: 'Smithy', well: 'Well', tower: 'Watchtower' },
+    ev: { built: 'completed', needHouse: 'started: not enough homes', needFood: 'started: food is short', needStore: 'started: no room to store goods' },
+    homeless: 'homeless',
   },
 };
 export type Dict = typeof T.ko;

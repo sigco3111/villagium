@@ -4,8 +4,8 @@ import { makeRng } from './rng';
 import { Terrain, VILLAGE_R } from './gfx/terrain';
 import { Sky } from './gfx/sky';
 import { Person, ROLES, rollLook } from './gfx/people';
-import { BuildingKind, FOOTPRINT, KINDS, makeBuilding } from './gfx/buildings';
-import { Sim, SaveData, DAY_SECONDS } from './sim/sim';
+import { FOOTPRINT, KINDS, makeBuilding } from './gfx/buildings';
+import { Sim, SaveData, DAY_SECONDS, Bld } from './sim/sim';
 import { Lang, NAMES, ROLE_LABEL, t } from './i18n';
 
 const SAVE_KEY = 'villagium-save-v1', LANG_KEY = 'villagium-lang';
@@ -28,34 +28,37 @@ controls.enablePan = true; controls.screenSpacePanning = false;
 
 // ---- world ----
 function loadSave(): SaveData | null {
-  try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); return s && s.v === 1 ? s : null; } catch { return null; }
+  try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); return s && s.v === 2 ? s : null; } catch { return null; }
 }
 let save = loadSave();
 const seed = save?.seed ?? Math.floor(Math.random() * 1e9);
 const terrain = new Terrain(seed);
 scene.add(terrain.group);
 const sky = new Sky(scene);
-const sim = new Sim(terrain, seed, save?.name ?? t(lang).defaultName, save?.simTime ?? 0);
+const sim = new Sim(terrain, seed, save?.name ?? t(lang).defaultName);
+if (save) sim.load(save);
 
-// buildings in the village (placed once; M2 will turn this into resident-driven construction)
-const brng = makeRng(seed ^ 0xb11d);
+// buildings: rendered from sim state (residents build them on their own)
 const village = new THREE.Group();
 scene.add(village);
-const layout: { kind: BuildingKind; ang: number; r: number }[] = [
-  { kind: 'well', ang: 0, r: 0 },
-  { kind: 'house', ang: 0.2, r: 8.5 }, { kind: 'house', ang: 1.3, r: 9.5 }, { kind: 'house', ang: 2.4, r: 8.2 }, { kind: 'house', ang: 5.2, r: 9.0 },
-  { kind: 'farm', ang: 3.4, r: 11 }, { kind: 'store', ang: 4.4, r: 8.6 }, { kind: 'smithy', ang: 5.9, r: 10.5 }, { kind: 'tower', ang: 3.0, r: 14.5 },
-];
-for (const L of layout) {
-  const x = Math.cos(L.ang + brng.range(-0.05, 0.05)) * L.r, z = Math.sin(L.ang) * L.r;
-  const b = makeBuilding(L.kind, brng);
-  b.position.set(x, terrain.heightAt(x, z), z);
-  b.rotation.y = L.r === 0 ? 0 : Math.atan2(-x, -z) + brng.range(-0.15, 0.15);
-  village.add(b);
+const bmesh = new Map<number, THREE.Mesh>();
+function syncBuildings() {
+  for (const b of sim.buildings) {
+    let m = bmesh.get(b.id);
+    if (!m) {
+      m = makeBuilding(b.kind, makeRng(seed ^ (b.id * 7919)));
+      m.position.set(b.x, terrain.heightAt(b.x, b.z), b.z); m.rotation.y = b.ry;
+      village.add(m); bmesh.set(b.id, m);
+    }
+    const p = b.progress >= 1 ? 1 : 0.12 + 0.88 * b.progress;
+    if (m.scale.y !== p) m.scale.y = p;
+  }
 }
+syncBuildings();
 
 // residents
 const persons: Person[] = [];
+let selected = -1;
 const prng = makeRng(seed ^ 0x9e0b);
 for (const r of sim.residents) {
   const p = new Person(rollLook(prng, r.role));
@@ -116,6 +119,7 @@ if (qs.has('cam')) {
 const $ = (id: string) => document.getElementById(id)!;
 const speeds = [0, 1, 2, 4];
 function refreshUI() {
+  renderPanel();
   const d = t(lang);
   document.documentElement.lang = lang;
   $('btn-view').textContent = inSample ? d.viewBack : d.view;
@@ -135,6 +139,41 @@ function refreshUI() {
 $('btn-view').onclick = () => setView(!inSample);
 $('btn-lang').onclick = () => { lang = lang === 'ko' ? 'en' : 'ko'; localStorage.setItem(LANG_KEY, lang); if (!save?.name || sim.name === t('ko').defaultName || sim.name === t('en').defaultName) sim.name = t(lang).defaultName; refreshUI(); };
 $('btn-new').onclick = () => { if (confirm(t(lang).confirmNew)) { localStorage.removeItem(SAVE_KEY); location.reload(); } };
+
+const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.72, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xc8a050, transparent: true, opacity: 0.9, depthTest: false }));
+ring.renderOrder = 10; ring.visible = false; scene.add(ring);
+const ray = new THREE.Raycaster(); const ptr = new THREE.Vector2(); let down: [number, number] | null = null;
+canvas.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
+canvas.addEventListener('pointerup', (e) => {
+  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6 || inSample) { down = null; return; }
+  down = null;
+  ptr.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  ray.setFromCamera(ptr, camera);
+  let best = -1, bd = 1e9;
+  persons.forEach((p, i) => { const hit = ray.intersectObject(p.root, true)[0]; if (hit && hit.distance < bd) { bd = hit.distance; best = i; } });
+  if (best < 0) { // forgiving tap: nearest resident within a screen radius
+    const v = new THREE.Vector3();
+    persons.forEach((p, i) => { v.copy(p.root.position); v.y += 1; v.project(camera); const dx = (v.x - ptr.x) * innerWidth / 2, dy = (v.y - ptr.y) * innerHeight / 2; const d = Math.hypot(dx, dy); if (d < 34 && d < bd) { bd = d; best = i; } });
+  }
+  selected = best; renderPanel();
+});
+function bar(label: string, v: number, invert = false) { const pct = Math.round(invert ? 100 - v : v); return `<div class="bar"><span>${label}</span><i><u style="width:${pct}%"></u></i></div>`; }
+function renderPanel() {
+  const el = $('panel');
+  if (selected < 0 || inSample) { el.hidden = true; ring.visible = false; return; }
+  const d = t(lang), r = sim.residents[selected];
+  el.hidden = false;
+  el.innerHTML = `<h3>${NAMES[lang][r.nameIdx]}</h3><div class="sub">${ROLE_LABEL[lang][r.role]}${r.home === 0 ? ' · ' + d.homeless : ''}</div>` +
+    bar(d.needs.hunger, r.hunger, true) + bar(d.needs.energy, r.energy) + bar(d.needs.mood, r.mood) +
+    `<div class="why">${d.acts[r.act]} · ${d.why[r.why]}</div>`;
+}
+let lastEv = 0, toastT = 0;
+function updateHud() {
+  const d = t(lang), rs = sim.res;
+  $('resbar').innerHTML = (['food', 'wood', 'stone', 'tools'] as const).map((k) => `<span>${d.res[k]}<b>${Math.floor(rs[k])}</b></span>`).join('');
+  const ev = sim.events[sim.events.length - 1];
+  if (ev && ev.t !== lastEv) { lastEv = ev.t; $('toast').textContent = `${ev.kind ? d.kinds[ev.kind] + ' ' : ''}${d.ev[ev.key as keyof typeof d.ev] ?? ev.key}`; $('toast').classList.add('on'); toastT = 4; }
+}
 setView(inSample);
 if (qs.has('cam')) { const v = qs.get('cam')!.split(',').map(Number); camera.position.set(v[0], v[1], v[2]); controls.target.set(v[3], v[4], v[5]); controls.update(); }
 
@@ -152,6 +191,7 @@ addEventListener('resize', resize); resize();
 const clock = new THREE.Clock();
 let lastSave = 0, elapsed = 0;
 const yaw = new Map<Person, number>();
+let frameTick = 0, hudTick = 0;
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.1);
   elapsed += dt;
@@ -174,6 +214,11 @@ function frame() {
     p.animate(dt * Math.min(anim, 3), r.moving * (speed > 0 ? 1 : 0), elapsed);
   });
   lineup.forEach((p, i) => p.animate(dt, i % 2 === 0 ? 1 : 0, elapsed));
+  syncBuildings();
+  village.visible = !inSample;
+  if (selected >= 0 && !inSample) { const pr = persons[selected].root.position; ring.position.set(pr.x, pr.y + 0.05, pr.z); ring.visible = true; if (Math.floor(elapsed * 4) !== frameTick) { frameTick = Math.floor(elapsed * 4); renderPanel(); } }
+  if (Math.floor(elapsed * 4) !== hudTick) { hudTick = Math.floor(elapsed * 4); updateHud(); }
+  if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('on'); }
   controls.update();
   renderer.render(scene, camera);
   if (elapsed - lastSave > 10) { lastSave = elapsed; localStorage.setItem(SAVE_KEY, JSON.stringify(sim.save())); }
@@ -183,4 +228,4 @@ frame();
 addEventListener('visibilitychange', () => { if (document.hidden) localStorage.setItem(SAVE_KEY, JSON.stringify(sim.save())); });
 
 // debug hook for automated checks
-(window as unknown as Record<string, unknown>).__villagium = { sim, terrain, version: '0.1.0-m1', dayLength: DAY_SECONDS, names: NAMES, roleLabel: ROLE_LABEL, VILLAGE_R };
+(window as unknown as Record<string, unknown>).__villagium = { sim, terrain, version: '0.2.0-m2', dayLength: DAY_SECONDS, names: NAMES, roleLabel: ROLE_LABEL, VILLAGE_R };

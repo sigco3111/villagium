@@ -14,3 +14,18 @@ button[aria-pressed="true"] { border-color: var(--brass); color: var(--brass); }
 #speed { display: flex; gap: 0; pointer-events: auto; }
 #speed button { min-width: 44px; margin-left: -1px; }
 #note { max-width: 56%; font-size: 11px; line-height: 1.4; color: var(--ink2); text-align: right; text-shadow: 0 1px 2px rgba(0,0,0,.8); }
+
+#resbar { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; gap: 0; background: var(--panel); border: 1px solid var(--line); font-size: 12px; pointer-events: none; }
+#resbar span { padding: 6px 8px; border-left: 1px solid var(--line); color: var(--ink2); white-space: nowrap; }
+#resbar span:first-child { border-left: 0; }
+#resbar b { color: var(--ink); font-weight: 600; margin-left: 4px; font-variant-numeric: tabular-nums; }
+#panel { position: fixed; left: 10px; top: 76px; width: 200px; background: var(--panel); border: 1px solid var(--line); padding: 8px 10px; font-size: 12px; pointer-events: auto; }
+#panel h3 { margin: 0 0 2px; font-size: 13px; font-weight: 600; }
+#panel .sub { color: var(--ink2); margin-bottom: 6px; }
+#panel .bar { display: grid; grid-template-columns: 44px 1fr; align-items: center; gap: 6px; margin: 3px 0; color: var(--ink2); }
+#panel .bar i { display: block; height: 5px; background: rgba(255,255,255,.12); position: relative; }
+#panel .bar i u { position: absolute; inset: 0 auto 0 0; background: var(--brass); }
+#panel .why { margin-top: 6px; color: var(--ink); line-height: 1.4; }
+#toast { position: fixed; left: 50%; top: 52px; transform: translateX(-50%); font-size: 12px; background: var(--panel); border: 1px solid var(--brass); padding: 6px 10px; opacity: 0; transition: opacity .3s; pointer-events: none; white-space: nowrap; }
+#toast.on { opacity: 1; }
+@media (max-width: 420px) { #resbar { top: 52px; } #panel { top: 98px; } #toast { top: 92px; } }
