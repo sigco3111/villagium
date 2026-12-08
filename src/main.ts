@@ -242,6 +242,8 @@ function renderPanel() {
     bar(d.needs.hunger, r.hunger, true) + bar(d.needs.energy, r.energy) + bar(d.needs.mood, r.mood) +
     `<div class="why">${d.acts[r.act]} · ${d.why[r.why]}</div>`;
 }
+let ivTab: 'peace' | 'def' | 'auto' = 'peace';
+const TABN = { ko: { peace: '평시', def: '방어', auto: '자동' }, en: { peace: 'Calm', def: 'Defense', auto: 'Auto' } } as Record<string, Record<string, string>>;
 let ivOpen = qs.has('iv'), ivSig = '', markMode: 'home' | 'work' | 'rest' | null = null;
 const markMeshes: THREE.Mesh[] = [];
 const MARK_COL = { home: 0x7ab36a, work: 0xc8a050, rest: 0x6a9ac8 };
@@ -255,25 +257,28 @@ function renderIv(force = false) {
   el.hidden = !ivOpen || inSample;
   if (el.hidden) return;
   const pol = sim.policy, a6 = sim.cooldownLeft('a6'), a8 = sim.cooldownLeft('a8');
-  const sig = [lang, markMode, sim.marks.length, Object.values(sim.auto).join(''), sim.raid.stage, sim.policy.alert, sim.policy.protect, sim.policy.evac, sim.damaged, sim.fear, Math.floor(sim.res.wood / 10), Math.floor(sim.influence), pol.focus, pol.foodTarget, pol.rest, Math.ceil(a6 * 10), Math.ceil(a8 * 10)].join();
+  const sig = [lang, ivTab, markMode, sim.marks.length, Object.values(sim.auto).join(''), sim.raid.stage, sim.policy.alert, sim.policy.protect, sim.policy.evac, sim.damaged, sim.fear, Math.floor(sim.res.wood / 10), Math.floor(sim.influence), pol.focus, pol.foodTarget, pol.rest, Math.ceil(a6 * 10), Math.ceil(a8 * 10)].join();
   if (!force && sig === ivSig) return; ivSig = sig;
   const cd = (v: number) => (v > 0 ? ` · ${d.cd} ${v.toFixed(1)}` : '');
   el.innerHTML = `<div class="inf"><span>${d.influence}</span><i><u style="width:${sim.influence / INF_CAP * 100}%"></u></i><b>${Math.floor(sim.influence)}</b></div>
-  <h4>${d.a2}</h4><div class="row">${(['home', 'work', 'rest'] as const).map((k) => `<button data-mk="${k}" aria-pressed="${markMode === k}">${d.marks[k]}</button>`).join('')}<button data-mk="clear">${d.marks.clear}</button></div>${markMode ? `<div class="hint">${d.a2hint}</div>` : ''}
+  <div class="row tabs">${(['peace', 'def', 'auto'] as const).map((k) => `<button data-tab="${k}" aria-pressed="${ivTab === k}">${TABN[lang][k]}</button>`).join('')}</div>
+  ${ivTab === 'peace' ? `  <h4>${d.a2}</h4><div class="row">${(['home', 'work', 'rest'] as const).map((k) => `<button data-mk="${k}" aria-pressed="${markMode === k}">${d.marks[k]}</button>`).join('')}<button data-mk="clear">${d.marks.clear}</button></div>${markMode ? `<div class="hint">${d.a2hint}</div>` : ''}
   <h4>${d.a1}</h4><div class="row">${(['balanced', 'food', 'wood', 'stone'] as Focus[]).map((f) => `<button data-f="${f}" aria-pressed="${pol.focus === f}">${d.focus[f]}</button>`).join('')}</div>
   <h4>${d.a3}</h4><div class="stp"><button class="act" style="width:auto" data-ft="-20">-</button><b>${pol.foodTarget}</b><button class="act" style="width:auto" data-ft="20">+</button></div>
   <h4>${d.a4}</h4><div class="stp"><button class="act" style="width:auto" data-rs="-10">-</button><b>${pol.rest}</b><button class="act" style="width:auto" data-rs="10">+</button></div>
-  <h4>${d.d1}</h4><div class="row">${[0, 1, 2].map((a) => `<button data-al="${a}" aria-pressed="${pol.alert === a}">${d.alert[a]}</button>`).join('')}</div>
+  <button class="act" data-a="6" ${a6 > 0 || sim.influence < 40 ? 'disabled' : ''}>${d.a6} (40)${cd(a6)}<small>${d.a6d}</small></button>
+  <button class="act" data-a="8" ${a8 > 0 || sim.influence < 20 ? 'disabled' : ''}>${d.a8} (20)${cd(a8)}<small>${d.a8d}</small></button>` : ''}
+  ${ivTab === 'def' ? `  <h4>${d.d1}</h4><div class="row">${[0, 1, 2].map((a) => `<button data-al="${a}" aria-pressed="${pol.alert === a}">${d.alert[a]}</button>`).join('')}</div>
   <h4>${d.d2}</h4><div class="row">${(['none', 'store', 'farm', 'house', 'tower'] as const).map((k) => `<button data-pr="${k}" aria-pressed="${(pol.protect ?? 'none') === k}">${d.protect[k]}</button>`).join('')}</div>
   <button class="act" data-a="4" ${sim.raid.stage === 'none' || pol.evac || sim.influence < 15 ? 'disabled' : ''}>${d.d4}<small>${d.d4d}</small></button>
-  <button class="act" data-a="d8" ${(sim.damaged <= 0 && sim.fear <= 0) || sim.influence < 25 || sim.res.wood < 30 ? 'disabled' : ''}>${d.d8}<small>${d.d8d}</small></button>
-  <button class="act" data-a="6" ${a6 > 0 || sim.influence < 40 ? 'disabled' : ''}>${d.a6} (40)${cd(a6)}<small>${d.a6d}</small></button>
-  <button class="act" data-a="8" ${a8 > 0 || sim.influence < 20 ? 'disabled' : ''}>${d.a8} (20)${cd(a8)}<small>${d.a8d}</small></button>
-  <h4>${d.auto}</h4><div class="row">${(['a6', 'a8', 'd1', 'd8', 'd4'] as const).map((k) => `<button data-au="${k}" aria-pressed="${sim.auto[k]}">${k.toUpperCase()}</button>`).join('')}</div>
-  <div class="hint">${d.autoNote}<br>${d.hint}</div>`;
+  <button class="act" data-a="d8" ${(sim.damaged <= 0 && sim.fear <= 0) || sim.influence < 25 || sim.res.wood < 30 ? 'disabled' : ''}>${d.d8}<small>${d.d8d}</small></button>` : ''}
+  ${ivTab === 'auto' ? `  <h4>${d.auto}</h4><div class="row">${(['a6', 'a8', 'd1', 'd8', 'd4'] as const).map((k) => `<button data-au="${k}" aria-pressed="${sim.auto[k]}">${k.toUpperCase()}</button>`).join('')}</div>
+  <div class="hint">${d.autoNote}</div>` : ''}
+  <div class="hint">${d.hint}</div>`;
   el.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.onclick = () => {
     const ds = b.dataset;
     if (ds.f) sim.setFocus(ds.f as Focus); if (ds.ft) sim.setFoodTarget(pol.foodTarget + Number(ds.ft)); if (ds.rs) sim.setRest(pol.rest + Number(ds.rs));
+    if (ds.tab) ivTab = ds.tab as 'peace';
     if (ds.mk) { if (ds.mk === 'clear') { sim.clearMarks(); markMode = null; } else markMode = markMode === ds.mk ? null : (ds.mk as 'home'); }
     if (ds.au) sim.auto[ds.au as 'a6'] = !sim.auto[ds.au as 'a6']; if (ds.al) sim.setAlert(Number(ds.al) as 0 | 1 | 2); if (ds.pr) sim.protectPlace(ds.pr === 'none' ? null : (ds.pr as 'store')); if (ds.a === '4') sim.evacuate(); if (ds.a === 'd8') sim.recover();
     if (ds.a === '6') sim.relief(); if (ds.a === '8') sim.holdFestival();
@@ -319,6 +324,7 @@ function frame() {
   $('time').textContent = `${dayN}${t(lang).day} ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
   terrain.water.position.y = Math.sin(elapsed * 0.6) * 0.03;
   const anim = Math.max(speed, 0.0001);
+  while (persons.length < sim.residents.length) { const r = sim.residents[persons.length]; const np = new Person(rollLook(prng, r.role)); scene.add(np.root); persons.push(np); }
   sim.residents.forEach((r, i) => {
     if (r.gone) return;
     const p = persons[i];

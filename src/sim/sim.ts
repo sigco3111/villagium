@@ -48,7 +48,7 @@ export class Sim {
   influence = 60; policy: Policy = { focus: 'balanced', foodTarget: 120, rest: 30, alert: 1, evac: false, protect: null };
   auto: Auto = { a6: false, a8: false, d1: false, d8: false, d4: false }; private autoT = 0;
   marks: Mark[] = [];
-  raid: Raid = { stage: 'none', t: 0, raiders: [], size: 0 }; nextRaid = 6 * DAY_SECONDS; damaged = 0; fear = 0; nextRid = 1; cd = { a6: -99, a8: -99 }; festival = 0; blight = 0; nextCrisis = 4 * DAY_SECONDS;
+  raid: Raid = { stage: 'none', t: 0, raiders: [], size: 0 }; nextRaid = 6 * DAY_SECONDS; damaged = 0; fear = 0; nextRid = 1; nextMigrant = 3 * DAY_SECONDS; cd = { a6: -99, a8: -99 }; festival = 0; blight = 0; nextCrisis = 4 * DAY_SECONDS;
   rng: Rng; private acc = 0; name: string; private nextB = 1; private decideT = 0;
   constructor(public terrain: Terrain, seed: number, name: string) {
     this.seed = seed; this.rng = makeRng(seed ^ 0xa11ce); this.name = name;
@@ -190,6 +190,13 @@ export class Sim {
     this.influence -= A2_COST; this.marks.push({ kind, x, z }); if (this.marks.length > 3) this.marks.shift(); this.log('marked'); return true;
   }
   clearMarks() { this.marks = []; }
+  private addMigrant() {
+    const roles: Role[] = ['farmer', 'builder', 'villager', 'villager', 'merchant', 'guard'];
+    const role = roles[this.rng.int(0, roles.length - 1)]; const a = this.rng.range(0, 6.28), rad = VILLAGE_R + 6;
+    const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
+    this.residents.push({ id: this.residents.length, nameIdx: this.rng.int(0, 29), role, x, z, px: x, pz: z, tx: x, tz: z, heading: 0, speed: 1.3, moving: 0, hunger: 30, energy: 80, mood: 65, discontent: 0, act: 'wander', why: 'nothing', target: 0, left: 0, arrived: true, home: 0 });
+    this.assignHomes(); this.log('migrant');
+  }
   houses() { return this.buildings.filter((b) => b.kind === 'house' && b.progress >= 1); }
   count(kind: BuildingKind, builtOnly = true) { return this.buildings.filter((b) => b.kind === kind && (!builtOnly || b.progress >= 1)).length; }
   cap(): number { return 80 + this.count('store') * 120; }
@@ -222,6 +229,11 @@ export class Sim {
     }
     if (this.blight > 0) this.blight -= TICK;
     this.stepRaid();
+    if (this.time >= this.nextMigrant) {
+      this.nextMigrant = this.time + this.rng.range(2.5, 4) * DAY_SECONDS;
+      const free = this.houses().length * CAP.house - this.alive.length;
+      if (free > 0 && this.avgMood > 62 && this.res.food > 90 && this.raid.stage === 'none' && this.alive.length < 40) this.addMigrant();
+    }
     this.autoT -= TICK;
     if (this.autoT <= 0) { this.autoT = 6; this.autoAct(); }
     if (this.festival > 0) { this.festival -= TICK; for (const r of this.alive) r.mood = Math.min(100, r.mood + 0.5 * TICK); }
