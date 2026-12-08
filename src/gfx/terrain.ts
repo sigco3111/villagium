@@ -1,0 +1,127 @@
+import * as THREE from 'three';
+import { fbm, hash2, makeRng } from '../rng';
+import { bake, cap, cyl, M, Piece, sharedMat, sph } from './bake';
+
+export const ISLAND_R = 56;
+export const VILLAGE_R = 17;
+const sstep = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+export class Terrain {
+  group = new THREE.Group();
+  constructor(public seed: number) {
+    this.build();
+  }
+  heightAt(x: number, z: number): number {
+    const r = Math.hypot(x, z);
+    const d = r / ISLAND_R;
+    const mask = 1 - sstep(0.45, 1.0, d);
+    const n = fbm(x / 26 + 11, z / 26 + 7, this.seed, 4);
+    let h = mask * 2.4 - 1.1 + (n - 0.5) * 2.6 * (0.35 + mask * 0.65);
+    const hills = Math.max(0, fbm(x / 20 + 40, z / 20 - 15, this.seed + 5, 3) - 0.5) * 16 * mask;
+    const vf = 1 - sstep(VILLAGE_R - 2, VILLAGE_R + 8, r);
+    h += hills * (1 - vf);
+    return h * (1 - vf) + (0.9 + (n - 0.5) * 0.15) * vf;
+  }
+  isLand(x: number, z: number) { return this.heightAt(x, z) > 0.35; }
+
+  private build() {
+    const size = ISLAND_R * 2.6, seg = 130;
+    const geo = new THREE.PlaneGeometry(size, size, seg, seg);
+    geo.rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position;
+    const col = new Float32Array(pos.count * 3);
+    const c = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), z = pos.getZ(i);
+      const h = this.heightAt(x, z);
+      pos.setY(i, h);
+      const j = (hash2(Math.round(x * 4), Math.round(z * 4), this.seed) - 0.5) * 0.06;
+      const nv = fbm(x / 6, z / 6, this.seed + 99, 2);
+      if (h < -0.15) c.setHex(0x5f8f8d);
+      else if (h < 0.18) c.setHex(0xd9c795);
+      else if (h < 0.45) c.setHex(0xd9c795).lerp(new THREE.Color(0x86b35e), sstep(0.18, 0.45, h));
+      else if (h > 5.2) c.setHex(0xe3e6e8).lerp(new THREE.Color(0x8d8a82), 0.2);
+      else if (h > 3.4) c.setHex(0x8d8a82).lerp(new THREE.Color(0x86b35e), 1 - sstep(3.4, 4.6, h));
+      else c.setHex(0x86b35e).lerp(new THREE.Color(0x6f9e4f), nv).lerp(new THREE.Color(0x9bc26a), (1 - nv) * 0.35);
+      // village ground: warm trodden earth near plaza
+      const r = Math.hypot(x, z);
+      if (r < 6.5) c.lerp(new THREE.Color(0xbfae88), 1 - sstep(3.2, 6.5, r));
+      c.offsetHSL(0, 0, j);
+      col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));
+    mesh.receiveShadow = true;
+    this.group.add(mesh);
+
+    const water = new THREE.Mesh(
+      new THREE.CircleGeometry(260, 48).rotateX(-Math.PI / 2),
+      new THREE.MeshStandardMaterial({ color: 0x4a9ab8, roughness: 0.25, metalness: 0.05, transparent: true, opacity: 0.86 }),
+    );
+    water.position.y = 0;
+    water.receiveShadow = true;
+    this.group.add(water);
+    this.water = water;
+    this.scatter();
+  }
+  water!: THREE.Mesh;
+
+  private scatter() {
+    const rng = makeRng(this.seed ^ 0x5eed);
+    const pine: Piece[] = [
+      { g: cyl(0.12, 0.18, 0.9, 6), c: 0x6a4a2e, m: M(0, 0.45, 0) },
+      { g: new THREE.ConeGeometry(0.95, 1.5, 7), c: 0x3f7a4a, m: M(0, 1.5, 0) },
+      { g: new THREE.ConeGeometry(0.75, 1.3, 7), c: 0x4a8a52, m: M(0, 2.3, 0) },
+      { g: new THREE.ConeGeometry(0.5, 1.1, 7), c: 0x569a5c, m: M(0, 3.0, 0) },
+    ];
+    const oak: Piece[] = [
+      { g: cyl(0.14, 0.2, 1.3, 6), c: 0x6f4c30, m: M(0, 0.65, 0) },
+      { g: sph(1.0, 9, 7), c: 0x6fa24c, m: M(0, 2.0, 0, 1, 0.9, 1) },
+      { g: sph(0.7, 8, 6), c: 0x82b458, m: M(0.5, 2.5, 0.2) },
+      { g: sph(0.65, 8, 6), c: 0x5f9444, m: M(-0.5, 1.8, -0.3) },
+    ];
+    const bush: Piece[] = [
+      { g: sph(0.5, 8, 6), c: 0x5f9444, m: M(0, 0.3, 0, 1, 0.7, 1) },
+      { g: sph(0.35, 7, 5), c: 0x72a64e, m: M(0.3, 0.35, 0.1) },
+    ];
+    const rock: Piece[] = [
+      { g: new THREE.DodecahedronGeometry(0.6, 0), c: 0x8d8a82, m: M(0, 0.25, 0, 1, 0.65, 0.9) },
+      { g: new THREE.DodecahedronGeometry(0.35, 0), c: 0x9e9a92, m: M(0.5, 0.12, 0.2) },
+    ];
+    const defs = [
+      { p: pine, n: 260, sc: [0.8, 1.35], minH: 0.7, maxH: 4.6 },
+      { p: oak, n: 150, sc: [0.8, 1.25], minH: 0.7, maxH: 3.2 },
+      { p: bush, n: 160, sc: [0.7, 1.4], minH: 0.5, maxH: 4 },
+      { p: rock, n: 70, sc: [0.7, 1.8], minH: 0.2, maxH: 6 },
+    ];
+    const taken: [number, number][] = [];
+    const dummy = new THREE.Object3D();
+    for (const def of defs) {
+      const im = new THREE.InstancedMesh(bake(def.p), sharedMat, def.n);
+      im.castShadow = true; im.receiveShadow = true;
+      let k = 0, guard = 0;
+      while (k < def.n && guard++ < def.n * 40) {
+        const a = rng.range(0, Math.PI * 2), r = Math.sqrt(rng.next()) * ISLAND_R * 0.95;
+        const x = Math.cos(a) * r, z = Math.sin(a) * r;
+        const h = this.heightAt(x, z);
+        if (h < def.minH || h > def.maxH || r < VILLAGE_R + 1.5) continue;
+        if (def.p === pine || def.p === oak) {
+          const nf = fbm(x / 14, z / 14, this.seed + 3, 2);
+          if (nf < 0.42) continue; // clearings
+        }
+        if (taken.some(([tx, tz]) => (tx - x) ** 2 + (tz - z) ** 2 < 2.4)) continue;
+        taken.push([x, z]);
+        const s = rng.range(def.sc[0], def.sc[1]);
+        dummy.position.set(x, h - 0.05, z);
+        dummy.rotation.set(0, rng.range(0, 6.28), 0);
+        dummy.scale.set(s, s * rng.range(0.9, 1.15), s);
+        dummy.updateMatrix();
+        im.setMatrixAt(k++, dummy.matrix);
+      }
+      im.count = k;
+      this.group.add(im);
+    }
+    void cap;
+  }
+}
