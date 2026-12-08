@@ -6,6 +6,16 @@ import { BuildingKind } from '../gfx/buildings';
 export const TICK = 0.1;            // fixed sim step (seconds)
 export const DAY_SECONDS = 240;     // one game day at x1
 export const START_HOUR = 7;
+export const SEASON_DAYS = 8;
+export type Weather = 'clear' | 'rain' | 'snow';
+export const seasonOf = (day: number) => Math.floor((day - 1) / SEASON_DAYS) % 4; // 0 spring 1 summer 2 autumn 3 winter
+export function weatherOf(seed: number, day: number): Weather {
+  let h = (seed * 2654435761 + day * 40503) >>> 0; h ^= h >>> 13; h = Math.imul(h, 1274126177) >>> 0; const u = (h % 1000) / 1000;
+  const se = seasonOf(day);
+  if (se === 3) return u < 0.4 ? 'snow' : 'clear';
+  return u < (se === 1 ? 0.18 : 0.28) ? 'rain' : 'clear';
+}
+export const FARM_SEASON = [1.0, 1.15, 0.95, 0.45];
 
 export type Act = 'wander' | 'eat' | 'sleep' | 'farm' | 'build' | 'wood' | 'stone' | 'forage' | 'trade' | 'patrol' | 'play' | 'chat' | 'fight' | 'hide';
 export type Why = 'hungry' | 'tired' | 'night' | 'job' | 'lowmood' | 'site' | 'nothing' | 'shortage' | 'defend' | 'danger';
@@ -67,6 +77,8 @@ export class Sim {
     this.assignHomes();
   }
   get gameDay() { return Math.floor((this.time / DAY_SECONDS) + START_HOUR / 24) + 1; }
+  get season() { return seasonOf(this.gameDay); }
+  get weather(): Weather { return weatherOf(this.seed, this.gameDay); }
   get hour() { return ((this.time / DAY_SECONDS) * 24 + START_HOUR) % 24; }
   get isNight() { const h = this.hour; return h >= 21 || h < 5.5; }
   get alive() { return this.residents.filter((r) => !r.gone); }
@@ -293,7 +305,7 @@ export class Sim {
   private doWork(r: Resident) {
     const q = TICK * (this.res.tools > 0 ? 1.15 : 0.9) * (1 - this.policy.alert * 0.05) * (1 - (this.policy.rest - 30) * 0.006);
     switch (r.act) {
-      case 'farm': this.res.food += 0.3 * q * (this.blight > 0 ? 0.35 : 1); break;
+      case 'farm': this.res.food += 0.3 * q * (this.blight > 0 ? 0.35 : 1) * FARM_SEASON[this.season] * (this.weather === 'rain' ? 1.1 : 1); break;
       case 'forage': this.res.food += 0.07 * q; break;
       case 'wood': this.res.wood += 0.22 * q; break;
       case 'stone': this.res.stone += 0.14 * q; break;

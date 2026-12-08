@@ -39,7 +39,7 @@ function loadSave(): SaveData | null {
   try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); return s && s.v === 2 ? s : null; } catch { return null; }
 }
 let save = loadSave();
-const seed = save?.seed ?? Math.floor(Math.random() * 1e9);
+const seed = qs.has('seed') ? Number(qs.get('seed')) : (save?.seed ?? Math.floor(Math.random() * 1e9));
 const terrain = new Terrain(seed);
 scene.add(terrain.group);
 const sky = new Sky(scene);
@@ -68,6 +68,7 @@ function syncBuildings() {
 syncBuildings();
 if (qs.has('fest')) sim.festival = 60;
 if (qs.has('raid')) { sim.raid.stage = 'warn'; sim.raid.t = 1; sim.raid.size = 4; }
+if (qs.has('day')) sim.time += (Number(qs.get('day')) - 1) * 240;
 if (qs.has('warp')) { for (let i = 0; i < Number(qs.get('warp')) * 10; i++) sim.advance(0.1, 1); }
 
 // residents
@@ -113,6 +114,7 @@ const lineup: Person[] = [];
 }
 
 const fx = new Fx(scene);
+const wfx = new Fx(scene, 0.28, false);
 const raiderP = new Map<number, Person>();
 function syncRaiders(alpha: number, elapsed: number, dt: number) {
   const live = new Set<number>();
@@ -319,6 +321,15 @@ const clock = new THREE.Clock();
 let lastSave = 0, elapsed = 0;
 const yaw = new Map<Person, number>();
 let propTick = 0, frameTick = 0, hudTick = 0;
+const SEASON_TINT = [new THREE.Color(1, 1, 1), new THREE.Color(0.95, 1.06, 0.88), new THREE.Color(1.3, 0.95, 0.62), new THREE.Color(1.55, 1.65, 1.8)];
+const SEASON_SKY = [new THREE.Color(1, 1, 1), new THREE.Color(1, 1, 1), new THREE.Color(1.05, 0.95, 0.88), new THREE.Color(0.95, 0.98, 1.05)];
+const tintNow = new THREE.Color(1, 1, 1); let tintInit = false;
+function applySeason(se: number, w: string) {
+  if (!tintInit) { tintNow.copy(SEASON_TINT[se]); tintInit = true; } else tintNow.lerp(SEASON_TINT[se], 0.02);
+  (terrain.ground.material as THREE.MeshStandardMaterial).color.copy(tintNow);
+  const bg = scene.background as THREE.Color; bg.multiply(SEASON_SKY[se]);
+  if (w !== 'clear') { const g = new THREE.Color(0x7d8791).multiplyScalar(0.4 + sky.night * -0.2 + 0.4); bg.lerp(g, 0.45); (scene.fog as THREE.Fog).color.lerp(g, 0.45); sky.sun.intensity *= 0.55; }
+}
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.1);
   elapsed += dt;
@@ -326,9 +337,10 @@ function frame() {
   const hour = fixedHour ?? sim.hour;
   const focus = controls.target;
   sky.update(hour, focus);
+  applySeason(sim.season, sim.weather);
   const dayN = sim.gameDay;
   const hh = Math.floor(hour), mm = Math.floor((hour - hh) * 60);
-  $('time').textContent = `${dayN}${t(lang).day} ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+  $('time').textContent = `${dayN}${t(lang).day} ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')} · ${t(lang).seasons[sim.season]}${sim.weather === 'clear' ? '' : ' ' + t(lang).weather[sim.weather]}`;
   terrain.water.position.y = Math.sin(elapsed * 0.6) * 0.03;
   const anim = Math.max(speed, 0.0001);
   while (persons.length < sim.residents.length) { const r = sim.residents[persons.length]; const np = new Person(rollLook(prng, r.role)); scene.add(np.root); persons.push(np); }
@@ -352,10 +364,11 @@ function frame() {
     syncRaiders(alpha, elapsed, dt);
     // burning buildings while damage is unrepaired; sparks over the plaza during a festival
     if (sim.damaged > 0 && speed > 0) { const bs = sim.buildings.filter((b) => b.progress >= 1 && b.kind !== 'well'); const b = bs[Math.floor(elapsed * 7) % Math.max(1, bs.length)]; if (b && Math.floor(elapsed * 7) % 3 === 0 && sim.raid.stage !== 'none') fx.emit(b.x, terrain.heightAt(b.x, b.z) + 1.5, b.z, 'fire'); }
+    if (sim.weather !== 'clear' && speed > 0) { for (let k = 0; k < (sim.weather === 'rain' ? 5 : 2); k++) wfx.emit(focus.x, 0, focus.z, sim.weather); }
     if (sim.festival > 0 && speed > 0 && Math.random() < 0.6) fx.emit(0, 0, 0, 'spark');
     for (const rd of sim.raid.raiders) if (rd.dw !== undefined && rd.dw > 0 && Math.random() < 0.5) fx.emit(rd.x, terrain.heightAt(rd.x, rd.z) + 1, rd.z, 'fire');
   }
-  fx.update(dt * Math.max(speed, 0.3));
+  fx.update(dt * Math.max(speed, 0.3)); wfx.update(dt * Math.max(speed, 0.3));
   endWF();
   syncBuildings(); syncMarks();
   if (wf && Math.floor(elapsed * 2) !== propTick) { propTick = Math.floor(elapsed * 2); addBuildingProps(); }

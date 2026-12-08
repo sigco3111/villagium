@@ -1,7 +1,7 @@
 export type Lang = 'ko' | 'en';
 const T = {
   ko: {
-    day: '일차', newVillage: '새 마을', view: '시안', viewBack: '마을', lang: 'EN',
+    day: '일차', seasons: ['봄', '여름', '가을', '겨울'], weather: { rain: '비', snow: '눈' }, newVillage: '새 마을', view: '시안', viewBack: '마을', lang: 'EN',
     pause: '정지', note: '주민이 스스로 일하고 집을 짓습니다. 주민을 눌러 보세요.',
     sampleNote: '외형 시안: 위 6종 건물, 아래 20명 주민 변주(직업별)', confirmNew: '현재 마을을 지우고 새 마을을 만들까요?',
     defaultName: '이름 없는 마을',
@@ -15,7 +15,7 @@ const T = {
     iv: { open: '개입', influence: '영향력', a1: '자원 배분', focus: { balanced: '고르게', food: '식량', wood: '목재', stone: '석재' }, a3: '식량 비축 목표', a4: '일과: 휴식 비율', a6: '구호 물자', a8: '축제', cd: '대기', hint: '직접 명령은 없고, 주민이 스스로 판단합니다.', a6d: '식량 20 소모, 모두의 허기와 불만을 줄임', a8d: '식량 15 소모, 기분 상승', a2: '구역 분위기 표식 (5)', a2hint: '종류를 고른 뒤 마을 땅을 누르세요', marks: { home: '살기 좋은 곳', work: '일터', rest: '쉼터', clear: '지우기' }, auto: '자동 위임 (기본 꺼짐)', autoNote: '켠 항목만 주민 조언자가 대신 사용하고 영향력을 씁니다.', d1: '경계 지침', alert: ['느슨', '보통', '높음'], d2: '지킬 곳 (25)', protect: { none: '없음', store: '창고', farm: '농장', house: '집', tower: '망루' }, d4: '대피 권고 (15)', d4d: '습격 중에만, 비전투원이 우물가로 모임', d8: '복구 지원 (25)', d8d: '목재 30, 습격 뒤 불만과 공포를 줄임' },
   },
   en: {
-    day: 'Day', newVillage: 'New', view: 'Sample', viewBack: 'Village', lang: '한',
+    day: 'Day', seasons: ['Spring', 'Summer', 'Autumn', 'Winter'], weather: { rain: 'rain', snow: 'snow' }, newVillage: 'New', view: 'Sample', viewBack: 'Village', lang: '한',
     pause: 'Pause', note: 'Residents work and build on their own. Tap one to look.',
     sampleNote: 'Look sample: 6 buildings above, 20 residents by role below', confirmNew: 'Discard this village and start a new one?',
     defaultName: 'Unnamed Village',

@@ -7,6 +7,7 @@ export const VILLAGE_R = 17;
 const sstep = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 export class Terrain {
+  ground!: THREE.Mesh;
   group = new THREE.Group();
   constructor(public seed: number) {
     this.build();
@@ -52,7 +53,7 @@ export class Terrain {
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     geo.computeVertexNormals();
     const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));
-    mesh.receiveShadow = true;
+    mesh.receiveShadow = true; this.ground = mesh;
     this.group.add(mesh);
 
     const water = new THREE.Mesh(
