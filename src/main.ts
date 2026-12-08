@@ -4,6 +4,7 @@ import { makeRng } from './rng';
 import { Terrain, VILLAGE_R } from './gfx/terrain';
 import { Sky } from './gfx/sky';
 import { Person, ROLES, rollLook } from './gfx/people';
+import { loadWF } from './gfx/wf';
 import { FOOTPRINT, KINDS, makeBuilding } from './gfx/buildings';
 import { Sim, SaveData, DAY_SECONDS, Bld } from './sim/sim';
 import { Lang, NAMES, ROLE_LABEL, t } from './i18n';
@@ -95,6 +96,50 @@ const lineup: Person[] = [];
     showcase.add(p.root); lineup.push(p);
   }
 }
+
+// ---- scanned props (CC0 Poly Haven via wild-fields-1648-ko, MIT), lazy ----
+const propsDone = new Set<number>();
+let wf: Awaited<ReturnType<typeof loadWF>> = null;
+const propGroup = new THREE.Group(); scene.add(propGroup);
+function place(g: THREE.Object3D | null, x: number, z: number, ry: number, parent: THREE.Object3D = propGroup) {
+  if (!g) return;
+  g.position.set(x, parent === propGroup ? terrain.heightAt(x, z) : 0, z); g.rotation.y = ry; parent.add(g);
+}
+function addBuildingProps() {
+  if (!wf) return;
+  const r = makeRng(seed ^ 0x51ed);
+  for (const b of sim.buildings) {
+    if (propsDone.has(b.id) || b.progress < 1) continue;
+    propsDone.add(b.id);
+    const c = Math.cos(b.ry), sn = Math.sin(b.ry);
+    const at = (dx: number, dz: number) => [b.x + dx * c + dz * sn, b.z - dx * sn + dz * c] as const;
+    const put = (n: string, h: number, dx: number, dz: number) => { const [x, z] = at(dx, dz); place(wf!.make(n, h), x, z, r.range(0, 6.28)); };
+    if (b.kind === 'store') { put('wooden_barrels_01_barrel01', 0.9, 2.6, 1.2); put('wooden_crate_01', 0.7, 2.9, -0.2); put('wooden_crate_02', 0.6, 2.5, -1.2); }
+    else if (b.kind === 'farm') { put('wicker_basket_01', 0.5, 2.8, 1.5); put('wooden_bucket_01', 0.45, 3.2, 0.7); }
+    else if (b.kind === 'house') { put('wine_barrel_01', 0.8, 2.2, 1.6); }
+    else if (b.kind === 'smithy') { put('wooden_crate_01', 0.7, 2.6, 0.8); put('wooden_bucket_01', 0.45, 2.3, -0.6); }
+    else if (b.kind === 'tower') { put('cannon_01', 0.9, 2.4, 1.5); }
+    else if (b.kind === 'well') { put('wooden_bucket_01', 0.45, 1.5, 0.8); }
+  }
+}
+function addScatter() {
+  if (!wf) return;
+  const r = makeRng(seed ^ 0xa11);
+  const rocks = ['boulder_01', 'boulder_02', 'rock_07', 'stone_01', 'rock_moss_set_01_rock01', 'rock_moss_set_02_rock08'];
+  for (let i = 0; i < 46; i++) {
+    const ang = r.range(0, 6.28), d = r.range(24, VILLAGE_R + 18), x = Math.cos(ang) * d, z = Math.sin(ang) * d;
+    if (Math.hypot(x - 26, z - 28) < 20) continue;
+    const roll = r.next();
+    const g = roll < 0.55 ? wf.make(rocks[r.int(0, rocks.length - 1)], r.range(0.5, 1.2)) : roll < 0.75 ? wf.make(r.next() < 0.5 ? 'tree_stump_01' : 'tree_stump_02', r.range(0.5, 0.9))
+      : roll < 0.9 ? wf.make('shrub_02_' + 'abcd'[r.int(0, 3)], r.range(0.7, 1.3)) : wf.make('fern_02_' + 'abcd'[r.int(0, 3)], r.range(0.4, 0.7));
+    place(g, x, z, r.range(0, 6.28));
+  }
+  place(wf.make('dead_tree_trunk', 1.4), 20, -26, 0.7);
+  // catalog row in the look sample
+  const row = ['wooden_barrels_01_barrel01', 'wine_barrel_01', 'wooden_crate_01', 'wicker_basket_01', 'wooden_bucket_01', 'spinning_wheel_01', 'wooden_ladder', 'cannon_01', 'boulder_01', 'tree_stump_01'];
+  row.forEach((n, i) => place(wf!.make(n, n === 'wooden_ladder' ? 1.6 : n === 'boulder_01' ? 1.3 : 0.9), (i - 4.5) * 2.1, -4.2, 0.4, showcase));
+}
+setTimeout(() => { loadWF('./').then((lib) => { wf = lib; addScatter(); addBuildingProps(); }); }, 300);
 
 // ---- state ----
 let inSample = qs.get('view') === 'sample' || qs.get('view') === 'people';
@@ -191,7 +236,7 @@ addEventListener('resize', resize); resize();
 const clock = new THREE.Clock();
 let lastSave = 0, elapsed = 0;
 const yaw = new Map<Person, number>();
-let frameTick = 0, hudTick = 0;
+let propTick = 0, frameTick = 0, hudTick = 0;
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.1);
   elapsed += dt;
@@ -215,6 +260,8 @@ function frame() {
   });
   lineup.forEach((p, i) => p.animate(dt, i % 2 === 0 ? 1 : 0, elapsed));
   syncBuildings();
+  if (wf && Math.floor(elapsed * 2) !== propTick) { propTick = Math.floor(elapsed * 2); addBuildingProps(); }
+  propGroup.visible = !inSample;
   village.visible = !inSample;
   if (selected >= 0 && !inSample) { const pr = persons[selected].root.position; ring.position.set(pr.x, pr.y + 0.05, pr.z); ring.visible = true; if (Math.floor(elapsed * 4) !== frameTick) { frameTick = Math.floor(elapsed * 4); renderPanel(); } }
   if (Math.floor(elapsed * 4) !== hudTick) { hudTick = Math.floor(elapsed * 4); updateHud(); }
