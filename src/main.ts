@@ -73,7 +73,7 @@ if (qs.has('warp')) { for (let i = 0; i < Number(qs.get('warp')) * 10; i++) sim.
 // residents
 initWFPeople(scene, 80);
 const persons: Person[] = [];
-let selected = -1;
+let selected = qs.has('sel') ? Number(qs.get('sel')) : -1;
 const prng = makeRng(seed ^ 0x9e0b);
 for (const r of sim.residents) {
   const p = new Person(rollLook(prng, r.role));
@@ -259,7 +259,7 @@ function syncMarks() {
 function renderIv(force = false) {
   const el = $('iv'), d = t(lang).iv;
   $('btn-iv').textContent = d.open;
-  el.hidden = !ivOpen || inSample;
+  el.hidden = !ivOpen || inSample; document.body.classList.toggle('iv-open', ivOpen && !inSample);
   if (el.hidden) return;
   const pol = sim.policy, a6 = sim.cooldownLeft('a6'), a8 = sim.cooldownLeft('a8');
   const sig = [lang, ivTab, markMode, sim.marks.length, Object.values(sim.auto).join(''), sim.raid.stage, sim.policy.alert, sim.policy.protect, sim.policy.evac, sim.damaged, sim.fear, Math.floor(sim.res.wood / 10), Math.floor(sim.influence), pol.focus, pol.foodTarget, pol.rest, Math.ceil(a6 * 10), Math.ceil(a8 * 10)].join();
@@ -369,6 +369,7 @@ function frame() {
   if (elapsed - lastSave > 10) { lastSave = elapsed; localStorage.setItem(SAVE_KEY, JSON.stringify(sim.save())); }
   requestAnimationFrame(frame);
 }
+if (selected >= 0) renderPanel();
 frame();
 addEventListener('visibilitychange', () => { if (document.hidden) localStorage.setItem(SAVE_KEY, JSON.stringify(sim.save())); });
 

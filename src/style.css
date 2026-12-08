@@ -42,3 +42,4 @@ button[aria-pressed="true"] { border-color: var(--brass); color: var(--brass); }
 #iv .stp { display: flex; align-items: center; gap: 8px; } #iv .stp b { min-width: 36px; text-align: center; font-variant-numeric: tabular-nums; }
 #iv .hint { color: var(--ink2); margin-top: 8px; }
 @media (max-width: 520px) { #note { display: none; } }
+@media (max-width: 520px) { body.iv-open #panel { display: none; } }
