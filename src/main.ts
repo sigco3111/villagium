@@ -15,9 +15,10 @@ import { FOOTPRINT, KINDS, makeBuilding } from './gfx/buildings';
 import { Sim, SaveData, DAY_SECONDS, Bld, Focus, INF_CAP } from './sim/sim';
 import { Lang, NAMES, ROLE_LABEL, t } from './i18n';
 
+const qs0 = new URLSearchParams(location.search);
 const SAVE_KEY = 'villagium-save-v1', LANG_KEY = 'villagium-lang';
 const qs = new URLSearchParams(location.search);
-let lang: Lang = (localStorage.getItem(LANG_KEY) as Lang) || (navigator.language.startsWith('ko') ? 'ko' : 'en');
+let lang: Lang = (qs0.get('lang') as Lang) || (localStorage.getItem(LANG_KEY) as Lang) || (navigator.language.startsWith('ko') ? 'ko' : 'en');
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -64,6 +65,7 @@ function syncBuildings() {
 syncBuildings();
 if (qs.has('fest')) sim.festival = 60;
 if (qs.has('raid')) { sim.raid.stage = 'warn'; sim.raid.t = 1; sim.raid.size = 4; }
+if (qs.has('warp')) { for (let i = 0; i < Number(qs.get('warp')) * 10; i++) sim.advance(0.1, 1); }
 
 // residents
 initWFPeople(scene, 80);
