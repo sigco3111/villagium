@@ -6,7 +6,16 @@ export const ISLAND_R = 56;
 export const VILLAGE_R = 17;
 const sstep = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
+export type TNode = { kind: 'tree' | 'rock' | 'bush'; x: number; z: number; mesh: THREE.InstancedMesh; idx: number; dormant: boolean; px: number; py: number; pz: number; ry: number; sx: number; sy: number; sz: number };
+export const NODE_R = 34;
+const _d = new THREE.Object3D();
 export class Terrain {
+  nodes: TNode[] = [];
+  /** show a resource node at a fraction of its full size (0 hides it) */
+  setNodeScale(n: TNode, f: number) {
+    _d.position.set(n.px, n.py, n.pz); _d.rotation.set(0, n.ry, 0); const k = Math.max(f, 0.0001); _d.scale.set(n.sx * k, n.sy * k, n.sz * k); _d.updateMatrix();
+    n.mesh.setMatrixAt(n.idx, _d.matrix); n.mesh.instanceMatrix.needsUpdate = true;
+  }
   ground!: THREE.Mesh;
   group = new THREE.Group();
   constructor(public seed: number) {
@@ -99,10 +108,11 @@ export class Terrain {
     const taken: [number, number][] = [];
     const dummy = new THREE.Object3D();
     for (const def of defs) {
-      const im = new THREE.InstancedMesh(bake(def.p), sharedMat, def.n);
+      const im = new THREE.InstancedMesh(bake(def.p), sharedMat, Math.round(def.n * 1.35));
       im.castShadow = true; im.receiveShadow = true;
-      let k = 0, guard = 0;
-      while (k < def.n && guard++ < def.n * 40) {
+      let k = 0, guard = 0; const isTree = def.p === pine || def.p === oak; const kind = isTree ? 'tree' : def.p === rock ? 'rock' : 'bush';
+      const total = isTree ? Math.round(def.n * 1.35) : def.n;
+      while (k < total && guard++ < total * 40) {
         const a = rng.range(0, Math.PI * 2), r = Math.sqrt(rng.next()) * ISLAND_R * 0.95;
         const x = Math.cos(a) * r, z = Math.sin(a) * r;
         const h = this.heightAt(x, z);
@@ -114,10 +124,15 @@ export class Terrain {
         if (taken.some(([tx, tz]) => (tx - x) ** 2 + (tz - z) ** 2 < 2.4)) continue;
         taken.push([x, z]);
         const s = rng.range(def.sc[0], def.sc[1]);
+        const ry = rng.range(0, 6.28), sy = s * rng.range(0.9, 1.15);
         dummy.position.set(x, h - 0.05, z);
-        dummy.rotation.set(0, rng.range(0, 6.28), 0);
-        dummy.scale.set(s, s * rng.range(0.9, 1.15), s);
+        dummy.rotation.set(0, ry, 0);
+        dummy.scale.set(s, sy, s);
         dummy.updateMatrix();
+        const near = r < NODE_R;
+        const dormant = isTree && near && hash2(Math.round(x * 10), Math.round(z * 10), this.seed + 9) < 0.26; // spare slots: saplings can spread here later
+        if (near) { this.nodes.push({ kind, x, z, mesh: im, idx: k, dormant, px: x, py: h - 0.05, pz: z, ry, sx: s, sy, sz: s }); }
+        if (dormant) { dummy.scale.set(0.0001, 0.0001, 0.0001); dummy.updateMatrix(); }
         im.setMatrixAt(k++, dummy.matrix);
       }
       im.count = k;

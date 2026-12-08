@@ -1,6 +1,6 @@
 import { makeRng, Rng } from '../rng';
 import { Role } from '../gfx/people';
-import { Terrain, VILLAGE_R } from '../gfx/terrain';
+import { Terrain, VILLAGE_R, TNode } from '../gfx/terrain';
 import { BuildingKind } from '../gfx/buildings';
 
 export const TICK = 0.1;            // fixed sim step (seconds)
@@ -24,7 +24,7 @@ export type Bld = { id: number; kind: BuildingKind; x: number; z: number; ry: nu
 export type Resident = {
   id: number; nameIdx: number; role: Role; x: number; z: number; px: number; pz: number; tx: number; tz: number; heading: number;
   speed: number; moving: number; hunger: number; energy: number; mood: number; discontent: number;
-  act: Act; why: Why; gone?: boolean; visitUntil?: number; hp?: number; target: number; left: number; arrived: boolean; home: number;
+  act: Act; why: Why; gone?: boolean; visitUntil?: number; node?: number; hp?: number; target: number; left: number; arrived: boolean; home: number;
 };
 export type Focus = 'balanced' | 'food' | 'wood' | 'stone';
 export type Policy = { focus: Focus; foodTarget: number; rest: number; alert: 0 | 1 | 2; evac: boolean; protect: BuildingKind | null };
@@ -38,7 +38,9 @@ export const D2_COST = 25, D4_COST = 15, D8_COST = 25;
 export const INF_CAP = 100;
 export const A6_COST = 40, A8_COST = 20, A6_CD = 3, A8_CD = 2;
 export const TIER_POP = [0, 8, 14, 20];
-export type SaveData = { v: 2; tierMax?: number; nextVisit?: number; seed: number; simTime: number; name: string; res: Res; residents: Resident[]; buildings: Bld[]; nextB: number; influence?: number; policy?: Policy; cd?: { a6: number; a8: number }; marks?: Mark[]; auto?: Auto; festival?: number; raidNext?: number; damaged?: number; fear?: number };
+export type ENode = { kind: 'tree' | 'rock' | 'bush'; x: number; z: number; v: number; ex: boolean; take: number; f: number; by: number; t: TNode };
+export const ROCK_MAX = 18, BUSH_MAX = 4, TREE_WOOD = 8;
+export type SaveData = { eco?: number[]; ecoX?: number[]; v: 2; tierMax?: number; nextVisit?: number; seed: number; simTime: number; name: string; res: Res; residents: Resident[]; buildings: Bld[]; nextB: number; influence?: number; policy?: Policy; cd?: { a6: number; a8: number }; marks?: Mark[]; auto?: Auto; festival?: number; raidNext?: number; damaged?: number; fear?: number };
 export type SimEvent = { t: number; key: string; kind?: BuildingKind };
 
 export const CAP: Record<BuildingKind, number> = { house: 2, farm: 3, store: 2, smithy: 2, well: 4, tower: 1 };
@@ -59,6 +61,7 @@ export class Sim {
   auto: Auto = { a6: false, a8: false, d1: false, d8: false, d4: false }; private autoT = 0;
   marks: Mark[] = [];
   raid: Raid = { stage: 'none', t: 0, raiders: [], size: 0 }; nextRaid = 9 * DAY_SECONDS; damaged = 0; fear = 0; nextRid = 1; nextMigrant = 1 * DAY_SECONDS; cd = { a6: -99, a8: -99 }; festival = 0; blight = 0; nextCrisis = 4 * DAY_SECONDS; tierMax = 0; nextVisit = 4 * DAY_SECONDS;
+  eco: ENode[] = []; private ecoT = 0; private ecoDay = 0; treeBase = 1; forestFrac = 1;
   rng: Rng; private acc = 0; name: string; private nextB = 1; private decideT = 0;
   constructor(public terrain: Terrain, seed: number, name: string) {
     this.seed = seed; this.rng = makeRng(seed ^ 0xa11ce); this.name = name;
@@ -75,6 +78,48 @@ export class Sim {
         act: 'wander', why: 'nothing', target: 0, left: 0, arrived: true, home: 0 });
     });
     this.assignHomes();
+    for (const t of terrain.nodes) this.eco.push({ kind: t.kind, x: t.x, z: t.z, v: t.kind === 'tree' ? (t.dormant ? -1 : 1) : t.kind === 'rock' ? ROCK_MAX : BUSH_MAX, ex: false, take: 0, f: t.dormant ? 0 : 1, by: -1, t });
+    this.treeBase = Math.max(1, this.eco.filter((n) => n.kind === 'tree' && n.v >= 1).length);
+  }
+  private ecoScale(n: ENode): number {
+    if (n.kind === 'tree') return n.v < 0.28 ? 0 : Math.min(1, 0.3 + 0.7 * (n.v - 0.28) / 0.72);
+    if (n.kind === 'rock') return n.ex ? 0 : 0.45 + 0.55 * n.v / ROCK_MAX;
+    return n.ex ? 0.55 : 0.6 + 0.4 * n.v / BUSH_MAX;
+  }
+  private ecoShow(n: ENode, force = false) { const f = this.ecoScale(n); if (force || Math.abs(f - n.f) > 0.02 || (f === 0) !== (n.f === 0)) { n.f = f; this.terrain.setNodeScale(n.t, f); } }
+  ready(n: ENode) { return n.kind === 'tree' ? n.v >= 1 : !n.ex && n.v > 0; }
+  private pickNode(r: Resident, act: Act): ENode | null {
+    const kind = act === 'wood' ? 'tree' : act === 'stone' ? 'rock' : 'bush';
+    let best: ENode | null = null, bd = 1e9;
+    for (const n of this.eco) {
+      if (n.kind !== kind || !this.ready(n) || (n.by >= 0 && n.by !== r.id)) continue;
+      const d = Math.hypot(n.x - r.x, n.z - r.z) + Math.hypot(n.x, n.z) * 0.5 + this.rng.range(0, 3);
+      if (d < bd) { bd = d; best = n; }
+    }
+    return best;
+  }
+  private goGather(r: Resident, act: Act, why: Why, dur: number) {
+    const n = act === 'wood' || act === 'stone' || act === 'forage' ? this.pickNode(r, act) : null;
+    if (n) { this.go(r, act, why, n.x, n.z, 70); r.node = this.eco.indexOf(n); n.by = r.id; return; }
+    const p = this.forestPoint(r.id); this.go(r, act, why, p[0], p[1], Math.min(dur, 6));
+  }
+  private stepEco() {
+    const dt = 1 / DAY_SECONDS, se = this.season, rain = this.weather === 'rain' ? 1.3 : 1;
+    const mature = this.eco.filter((n) => n.kind === 'tree' && n.v >= 1).length; this.forestFrac = mature / this.treeBase;
+    const gm = [2, 1, 1, 0][se] * rain * (this.forestFrac < 0.2 ? 2 : 1);
+    for (const n of this.eco) {
+      if (n.kind === 'tree') { if (n.v >= 0 && n.v < 1) n.v = Math.min(1, n.v + dt / 3.5 * gm); }
+      else if (n.kind === 'rock') { if (n.v < ROCK_MAX) { n.v = Math.min(ROCK_MAX, n.v + dt * 1.0); if (n.ex && n.v >= 6) n.ex = false; } }
+      else if (n.v < BUSH_MAX) { n.v = Math.min(BUSH_MAX, n.v + dt * 2 * (se === 3 ? 0.3 : 1)); if (n.ex && n.v >= 2) n.ex = false; }
+    }
+    if (this.gameDay !== this.ecoDay) {
+      this.ecoDay = this.gameDay;
+      if (se !== 3) for (const n of this.eco) if (n.kind === 'tree' && n.v >= 1 && this.rng.next() < 0.05) {
+        const slot = this.eco.find((m) => m.kind === 'tree' && m.v < 0 && Math.hypot(m.x - n.x, m.z - n.z) < 7);
+        if (slot) slot.v = 0.28;
+      }
+    }
+    for (const n of this.eco) this.ecoShow(n);
   }
   get gameDay() { return Math.floor((this.time / DAY_SECONDS) + START_HOUR / 24) + 1; }
   /** village growth stage: 0 hamlet, 1 village, 2 large village, 3 town (by settled residents) */
@@ -255,6 +300,7 @@ export class Sim {
     }
     if (this.blight > 0) this.blight -= TICK;
     this.stepRaid();
+    this.ecoT -= TICK; if (this.ecoT <= 0) { this.ecoT = 1; this.stepEco(); }
     { const n = this.alive.filter((r) => r.visitUntil === undefined).length; let k = 0; for (let i = 1; i < 4; i++) if (n >= TIER_POP[i]) k = i; if (k > this.tierMax) { this.tierMax = k; this.log('tierUp'); } }
     for (const r of this.residents) if (!r.gone && r.visitUntil !== undefined && this.time >= r.visitUntil) { r.gone = true; this.log('visitorBye'); }
     if (this.time >= this.nextVisit) {
@@ -264,7 +310,7 @@ export class Sim {
     if (this.time >= this.nextMigrant) {
       this.nextMigrant = this.time + (this.alive.length < 8 ? this.rng.range(1, 1.8) : this.rng.range(2.5, 4)) * DAY_SECONDS;
       const free = this.houses().length * CAP.house - this.alive.length;
-      if (free > 0 && this.avgMood > 58 && this.res.food > (this.alive.length < 8 ? 30 : 90) && this.raid.stage === 'none' && this.alive.length < 40) this.addMigrant();
+      if (free > 0 && this.avgMood > 58 && this.res.food > (this.alive.length < 8 ? 30 : 55) && this.raid.stage === 'none' && this.alive.length < 40) this.addMigrant();
     }
     this.autoT -= TICK;
     if (this.autoT <= 0) { this.autoT = 6; this.autoAct(); }
@@ -320,15 +366,21 @@ export class Sim {
     if (r.act === 'eat') { if (this.res.food >= 2) { this.res.food -= 2; r.hunger = Math.max(0, r.hunger - 55); } r.left = 2; }
     if (b && b.users.indexOf(r.id) < 0 && (r.act === 'farm' || r.act === 'build' || r.act === 'trade' || r.act === 'chat')) b.users.push(r.id);
   }
-  private release(r: Resident) { const b = this.bld(r.target); if (b) b.users = b.users.filter((u) => u !== r.id); }
+  private release(r: Resident) { if (r.node !== undefined) { const n = this.eco[r.node]; if (n && n.by === r.id) n.by = -1; r.node = undefined; } const b = this.bld(r.target); if (b) b.users = b.users.filter((u) => u !== r.id); }
 
   private doWork(r: Resident) {
     const q = TICK * (this.res.tools > 0 ? 1.15 : 0.9) * (1 - this.policy.alert * 0.05) * (1 - (this.policy.rest - 30) * 0.006);
     switch (r.act) {
       case 'farm': this.res.food += 0.3 * q * (this.blight > 0 ? 0.35 : 1) * FARM_SEASON[this.season] * (this.weather === 'rain' ? 1.1 : 1); break;
-      case 'forage': this.res.food += 0.07 * q; break;
-      case 'wood': this.res.wood += 0.22 * q; break;
-      case 'stone': this.res.stone += 0.14 * q; break;
+      case 'forage': case 'wood': case 'stone': {
+        const n = r.node !== undefined ? this.eco[r.node] : undefined;
+        if (!n) { if (r.act === 'forage') this.res.food += 0.03 * q; else r.left = Math.min(r.left, 2); break; } // nothing left to gather here
+        if (!this.ready(n)) { r.left = 0; break; }
+        if (n.kind === 'tree') { const g = 0.22 * q; this.res.wood += g; n.take += g; if (n.take >= TREE_WOOD) { n.take = 0; n.v = 0; r.left = 0; this.ecoShow(n, true); } }
+        else if (n.kind === 'rock') { const g = Math.min(n.v, 0.14 * q); this.res.stone += g; n.v -= g; if (n.v <= 0.001) { n.v = 0; n.ex = true; r.left = 0; } this.ecoShow(n); }
+        else { const g = Math.min(n.v, 0.12 * q); this.res.food += g; n.v -= g; if (n.v <= 0.001) { n.v = 0; n.ex = true; r.left = 0; } this.ecoShow(n); }
+        break;
+      }
       case 'trade': this.res.tools += 0.03 * q; this.res.wood -= 0.012 * q; break;
       case 'build': {
         const b = this.bld(r.target);
@@ -394,16 +446,15 @@ export class Sim {
       const site = this.buildings.find((b) => b.progress < 1 && b.users.length < 3);
       const farm = this.buildings.find((b) => b.kind === 'farm' && b.progress >= 1 && b.users.length < CAP.farm);
       const lowFood = this.res.food < 40, lowWood = this.res.wood < 40;
-      const forest = () => this.forestPoint(r.id);
       switch (r.role) {
         case 'farmer':
           if (farm) opts.push({ s: w + (lowFood ? 0.3 : 0), run: () => { const [x, z] = this.spot(farm, 1.2); this.go(r, 'farm', lowFood ? 'shortage' : 'job', x, z, 20, farm.id); } });
-          else opts.push({ s: w * 0.7, run: () => { const p = forest(); this.go(r, 'forage', 'job', p[0], p[1], 15); } });
+          else opts.push({ s: w * 0.7, run: () => { this.goGather(r, 'forage', 'job', 15); } });
           break;
         case 'builder':
           if (site) opts.push({ s: w + 0.4, run: () => { const [x, z] = this.spot(site, 1.6); this.go(r, 'build', 'site', x, z, 25, site.id); } });
-          else if (lowWood || this.res.stone <= 20) opts.push({ s: w, run: () => { const p = forest(); this.go(r, this.pickGather(), 'shortage', p[0], p[1], 18); } });
-          else opts.push({ s: w * 0.9, run: () => { const p = forest(); this.go(r, this.pickGather(), 'job', p[0], p[1], 18); } });
+          else if (lowWood || this.res.stone <= 20) opts.push({ s: w, run: () => { this.goGather(r, this.pickGather(), 'shortage', 18); } });
+          else opts.push({ s: w * 0.9, run: () => { this.goGather(r, this.pickGather(), 'job', 18); } });
           break;
         case 'merchant': {
           const st = store; if (st) opts.push({ s: w, run: () => { const [x, z] = this.spot(st, 1.2); this.go(r, 'trade', 'job', x, z, 20, st.id); } });
@@ -414,7 +465,7 @@ export class Sim {
         case 'elder': { const wb = this.bld(1)!; opts.push({ s: w * 0.8, run: () => { const [x, z] = this.spot(wb, 1.5); this.go(r, 'chat', 'job', x, z, 18, wb.id); } }); break; }
         default: {
           if (site && this.res.wood >= 0) opts.push({ s: w * 0.7, run: () => { const [x, z] = this.spot(site, 1.6); this.go(r, 'build', 'site', x, z, 20, site.id); } });
-          opts.push({ s: w * 0.8, run: () => { const p = forest(); const a: Act = lowFood ? 'forage' : this.pickGather(); this.go(r, a, lowFood || lowWood ? 'shortage' : 'job', p[0], p[1], 16); } });
+          opts.push({ s: w * 0.8, run: () => { const a: Act = lowFood ? 'forage' : this.pickGather(); this.goGather(r, a, lowFood || lowWood ? 'shortage' : 'job', 16); } });
         }
       }
     }
@@ -483,9 +534,9 @@ export class Sim {
     }
     return null;
   }
-  save(): SaveData { return { v: 2, seed: this.seed, simTime: this.time, name: this.name, res: this.res, residents: this.residents, buildings: this.buildings, nextB: this.nextB, influence: this.influence, policy: this.policy, cd: this.cd, marks: this.marks, auto: this.auto, festival: this.festival, raidNext: this.nextRaid, damaged: this.damaged, fear: this.fear, tierMax: this.tierMax, nextVisit: this.nextVisit }; }
+  save(): SaveData { return { v: 2, seed: this.seed, simTime: this.time, name: this.name, res: this.res, residents: this.residents, buildings: this.buildings, nextB: this.nextB, influence: this.influence, policy: this.policy, cd: this.cd, marks: this.marks, auto: this.auto, festival: this.festival, raidNext: this.nextRaid, damaged: this.damaged, fear: this.fear, tierMax: this.tierMax, nextVisit: this.nextVisit, eco: this.eco.map((n) => n.v), ecoX: this.eco.map((n) => (n.ex ? 1 : 0)) }; }
   load(d: SaveData) {
-    this.res = d.res; this.residents = d.residents; this.buildings = d.buildings; this.nextB = d.nextB; this.time = d.simTime; if (d.influence !== undefined) this.influence = d.influence; if (d.policy) this.policy = d.policy; if (d.cd) this.cd = d.cd; this.festival = d.festival ?? 0; if (d.auto) this.auto = d.auto; this.marks = d.marks ?? []; if (d.raidNext) this.nextRaid = d.raidNext; this.damaged = d.damaged ?? 0; this.fear = d.fear ?? 0; this.tierMax = d.tierMax ?? 0; this.nextVisit = d.nextVisit ?? this.time + 4 * DAY_SECONDS; this.policy = Object.assign({ alert: 1, evac: false, protect: null }, this.policy) as Policy;
+    this.res = d.res; this.residents = d.residents; this.buildings = d.buildings; this.nextB = d.nextB; this.time = d.simTime; if (d.influence !== undefined) this.influence = d.influence; if (d.policy) this.policy = d.policy; if (d.cd) this.cd = d.cd; this.festival = d.festival ?? 0; if (d.auto) this.auto = d.auto; this.marks = d.marks ?? []; if (d.raidNext) this.nextRaid = d.raidNext; this.damaged = d.damaged ?? 0; this.fear = d.fear ?? 0; this.tierMax = d.tierMax ?? 0; if (d.eco && d.eco.length === this.eco.length) { this.eco.forEach((n, i) => { n.v = d.eco![i]; n.ex = !!d.ecoX?.[i]; n.by = -1; n.take = 0; this.ecoShow(n, true); }); } for (const r of this.residents) r.node = undefined; this.nextVisit = d.nextVisit ?? this.time + 4 * DAY_SECONDS; this.policy = Object.assign({ alert: 1, evac: false, protect: null }, this.policy) as Policy;
     this.rng = makeRng(this.seed ^ Math.floor(this.time * 10));
     for (const r of this.residents) { r.px = r.x; r.pz = r.z; }
   }
