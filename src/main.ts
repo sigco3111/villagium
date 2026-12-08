@@ -47,6 +47,8 @@ const sim = new Sim(terrain, seed, save?.name ?? t(lang).defaultName);
 if (save) sim.load(save);
 
 // buildings: rendered from sim state (residents build them on their own)
+const catalogMat = detailMaterial(sharedMat);
+const useCatalog = new URLSearchParams(location.search).get('look') !== 'code';
 const village = new THREE.Group();
 scene.add(village);
 const bmesh = new Map<number, THREE.Mesh>();
@@ -55,6 +57,7 @@ function syncBuildings() {
     let m = bmesh.get(b.id);
     if (!m) {
       m = makeBuilding(b.kind, makeRng(seed ^ (b.id * 7919)));
+      if (useCatalog) m.material = catalogMat;
       m.position.set(b.x, terrain.heightAt(b.x, b.z), b.z); m.rotation.y = b.ry;
       village.add(m); bmesh.set(b.id, m);
     }
@@ -80,7 +83,6 @@ for (const r of sim.residents) {
 // ---- showcase (look sample) ----
 const showcase = new THREE.Group();
 showcase.position.set(400, 0, 0);
-const catalogMat = detailMaterial(sharedMat);
 scene.add(showcase);
 {
   const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x86b35e, roughness: 0.95 }));
