@@ -170,7 +170,7 @@ export class Sim {
       const lost = this.damaged > 0;
       R.stage = 'none'; R.raiders = []; this.policy.evac = false;
       this.nextRaid = this.time + this.rng.range(6, 9) * DAY_SECONDS;
-      if (lost) { this.fear += 2; for (const r of this.alive) r.discontent = Math.min(99, r.discontent + 12 * this.fear / 2); this.log('raidLoss'); }
+      if (lost) { this.fear += 2; for (const r of this.alive) r.discontent = Math.min(99, r.discontent + 12 * Math.min(this.fear, 5) / 2); this.log('raidLoss'); }
       else { for (const r of this.alive) r.mood = Math.min(100, r.mood + 12); this.log('raidWin'); }
       for (const r of this.alive) r.left = 0;
     }
@@ -240,6 +240,7 @@ export class Sim {
     // influence regenerates with mood and prosperity (8/day at neutral)
     const mult = 0.5 + (this.avgMood / 100) * 0.9 + (this.res.food > 80 ? 0.15 : 0);
     this.influence = Math.min(INF_CAP, this.influence + (8 / DAY_SECONDS) * TICK * mult);
+    if (this.raid.stage === 'none') this.fear = Math.max(0, this.fear - TICK / (1.5 * DAY_SECONDS));
     this.decideT -= TICK;
     if (this.decideT <= 0) { this.decideT = 15; this.planConstruction(); }
     const cap = this.cap();
