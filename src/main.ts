@@ -236,7 +236,7 @@ function renderIv(force = false) {
   el.hidden = !ivOpen || inSample;
   if (el.hidden) return;
   const pol = sim.policy, a6 = sim.cooldownLeft('a6'), a8 = sim.cooldownLeft('a8');
-  const sig = [lang, sim.raid.stage, sim.policy.alert, sim.policy.protect, sim.policy.evac, sim.damaged, sim.fear, Math.floor(sim.res.wood / 10), Math.floor(sim.influence), pol.focus, pol.foodTarget, pol.rest, Math.ceil(a6 * 10), Math.ceil(a8 * 10)].join();
+  const sig = [lang, Object.values(sim.auto).join(''), sim.raid.stage, sim.policy.alert, sim.policy.protect, sim.policy.evac, sim.damaged, sim.fear, Math.floor(sim.res.wood / 10), Math.floor(sim.influence), pol.focus, pol.foodTarget, pol.rest, Math.ceil(a6 * 10), Math.ceil(a8 * 10)].join();
   if (!force && sig === ivSig) return; ivSig = sig;
   const cd = (v: number) => (v > 0 ? ` · ${d.cd} ${v.toFixed(1)}` : '');
   el.innerHTML = `<div class="inf"><span>${d.influence}</span><i><u style="width:${sim.influence / INF_CAP * 100}%"></u></i><b>${Math.floor(sim.influence)}</b></div>
@@ -249,11 +249,12 @@ function renderIv(force = false) {
   <button class="act" data-a="d8" ${(sim.damaged <= 0 && sim.fear <= 0) || sim.influence < 25 || sim.res.wood < 30 ? 'disabled' : ''}>${d.d8}<small>${d.d8d}</small></button>
   <button class="act" data-a="6" ${a6 > 0 || sim.influence < 40 ? 'disabled' : ''}>${d.a6} (40)${cd(a6)}<small>${d.a6d}</small></button>
   <button class="act" data-a="8" ${a8 > 0 || sim.influence < 20 ? 'disabled' : ''}>${d.a8} (20)${cd(a8)}<small>${d.a8d}</small></button>
-  <div class="hint">${d.hint}</div>`;
+  <h4>${d.auto}</h4><div class="row">${(['a6', 'a8', 'd1', 'd8', 'd4'] as const).map((k) => `<button data-au="${k}" aria-pressed="${sim.auto[k]}">${k.toUpperCase()}</button>`).join('')}</div>
+  <div class="hint">${d.autoNote}<br>${d.hint}</div>`;
   el.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.onclick = () => {
     const ds = b.dataset;
     if (ds.f) sim.setFocus(ds.f as Focus); if (ds.ft) sim.setFoodTarget(pol.foodTarget + Number(ds.ft)); if (ds.rs) sim.setRest(pol.rest + Number(ds.rs));
-    if (ds.al) sim.setAlert(Number(ds.al) as 0 | 1 | 2); if (ds.pr) sim.protectPlace(ds.pr === 'none' ? null : (ds.pr as 'store')); if (ds.a === '4') sim.evacuate(); if (ds.a === 'd8') sim.recover();
+    if (ds.au) sim.auto[ds.au as 'a6'] = !sim.auto[ds.au as 'a6']; if (ds.al) sim.setAlert(Number(ds.al) as 0 | 1 | 2); if (ds.pr) sim.protectPlace(ds.pr === 'none' ? null : (ds.pr as 'store')); if (ds.a === '4') sim.evacuate(); if (ds.a === 'd8') sim.recover();
     if (ds.a === '6') sim.relief(); if (ds.a === '8') sim.holdFestival();
     renderIv(true);
   });
