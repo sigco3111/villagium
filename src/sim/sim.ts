@@ -37,7 +37,7 @@ export const A2_COST = 5;
 export const D2_COST = 25, D4_COST = 15, D8_COST = 25;
 export const INF_CAP = 100;
 export const A6_COST = 40, A8_COST = 20, A6_CD = 3, A8_CD = 2;
-export const TIER_POP = [0, 10, 15, 22];
+export const TIER_POP = [0, 8, 14, 20];
 export type SaveData = { v: 2; tierMax?: number; nextVisit?: number; seed: number; simTime: number; name: string; res: Res; residents: Resident[]; buildings: Bld[]; nextB: number; influence?: number; policy?: Policy; cd?: { a6: number; a8: number }; marks?: Mark[]; auto?: Auto; festival?: number; raidNext?: number; damaged?: number; fear?: number };
 export type SimEvent = { t: number; key: string; kind?: BuildingKind };
 
@@ -49,17 +49,16 @@ export const BUILD_WORK: Record<BuildingKind, number> = { house: 1, farm: 1.2, s
 
 const START_LAYOUT: { kind: BuildingKind; ang: number; r: number }[] = [
   { kind: 'well', ang: 0, r: 0 },
-  { kind: 'house', ang: 0.2, r: 8.5 }, { kind: 'house', ang: 1.3, r: 9.5 }, { kind: 'house', ang: 2.4, r: 8.2 }, { kind: 'house', ang: 5.2, r: 9.0 },
-  { kind: 'farm', ang: 3.4, r: 11 }, { kind: 'store', ang: 4.4, r: 8.6 }, { kind: 'smithy', ang: 5.9, r: 10.5 }, { kind: 'tower', ang: 3.0, r: 14.5 },
+  { kind: 'house', ang: 0.5, r: 7.5 }, { kind: 'house', ang: 2.2, r: 8.0 }, { kind: 'farm', ang: 3.6, r: 9.5 },
 ];
 
 export class Sim {
   seed: number; time = 0; residents: Resident[] = []; buildings: Bld[] = []; events: SimEvent[] = [];
-  res: Res = { food: 70, wood: 70, stone: 30, tools: 10 };
+  res: Res = { food: 45, wood: 55, stone: 18, tools: 4 };
   influence = 60; policy: Policy = { focus: 'balanced', foodTarget: 120, rest: 30, alert: 1, evac: false, protect: null };
   auto: Auto = { a6: false, a8: false, d1: false, d8: false, d4: false }; private autoT = 0;
   marks: Mark[] = [];
-  raid: Raid = { stage: 'none', t: 0, raiders: [], size: 0 }; nextRaid = 6 * DAY_SECONDS; damaged = 0; fear = 0; nextRid = 1; nextMigrant = 3 * DAY_SECONDS; cd = { a6: -99, a8: -99 }; festival = 0; blight = 0; nextCrisis = 4 * DAY_SECONDS; tierMax = 0; nextVisit = 4 * DAY_SECONDS;
+  raid: Raid = { stage: 'none', t: 0, raiders: [], size: 0 }; nextRaid = 9 * DAY_SECONDS; damaged = 0; fear = 0; nextRid = 1; nextMigrant = 1 * DAY_SECONDS; cd = { a6: -99, a8: -99 }; festival = 0; blight = 0; nextCrisis = 4 * DAY_SECONDS; tierMax = 0; nextVisit = 4 * DAY_SECONDS;
   rng: Rng; private acc = 0; name: string; private nextB = 1; private decideT = 0;
   constructor(public terrain: Terrain, seed: number, name: string) {
     this.seed = seed; this.rng = makeRng(seed ^ 0xa11ce); this.name = name;
@@ -67,7 +66,7 @@ export class Sim {
       const x = Math.cos(L.ang) * L.r, z = Math.sin(L.ang) * L.r;
       this.buildings.push({ id: this.nextB++, kind: L.kind, x, z, ry: L.r === 0 ? 0 : Math.atan2(-x, -z) + this.rng.range(-0.15, 0.15), progress: 1, users: [] });
     }
-    const roles: Role[] = ['farmer', 'farmer', 'builder', 'builder', 'guard', 'guard', 'merchant', 'elder', 'child', 'child', 'villager', 'villager', 'villager', 'villager'];
+    const roles: Role[] = ['farmer', 'builder', 'villager', 'villager'];
     roles.forEach((role, i) => {
       const a = this.rng.range(0, 6.28), r = this.rng.range(2.5, VILLAGE_R - 3);
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
@@ -127,8 +126,9 @@ export class Sim {
   private stepRaid() {
     const R = this.raid;
     if (R.stage === 'none') {
-      if (this.time >= this.nextRaid) {
-        R.stage = 'warn'; R.t = [30, 55, 85][this.policy.alert]; R.size = 3 + Math.floor(this.gameDay / 4); this.log('raidWarn');
+      if (this.time >= this.nextRaid && this.alive.length < 7) this.nextRaid = this.time + DAY_SECONDS; // a tiny hamlet is not worth raiding yet
+      else if (this.time >= this.nextRaid) {
+        R.stage = 'warn'; R.t = [30, 55, 85][this.policy.alert]; R.size = Math.max(1, Math.min(3 + Math.floor(this.gameDay / 4), 1 + Math.floor(this.alive.length / 4))); this.log('raidWarn');
         for (const r of this.alive) r.left = 0;
       }
       return;
@@ -262,9 +262,9 @@ export class Sim {
       if (this.tier >= 1 && this.raid.stage === 'none') this.visit();
     }
     if (this.time >= this.nextMigrant) {
-      this.nextMigrant = this.time + this.rng.range(2.5, 4) * DAY_SECONDS;
+      this.nextMigrant = this.time + (this.alive.length < 8 ? this.rng.range(1, 1.8) : this.rng.range(2.5, 4)) * DAY_SECONDS;
       const free = this.houses().length * CAP.house - this.alive.length;
-      if (free > 0 && this.avgMood > 62 && this.res.food > 90 && this.raid.stage === 'none' && this.alive.length < 40) this.addMigrant();
+      if (free > 0 && this.avgMood > 58 && this.res.food > (this.alive.length < 8 ? 30 : 90) && this.raid.stage === 'none' && this.alive.length < 40) this.addMigrant();
     }
     this.autoT -= TICK;
     if (this.autoT <= 0) { this.autoT = 6; this.autoAct(); }
@@ -450,10 +450,10 @@ export class Sim {
     if (this.buildings.some((b) => b.progress < 1)) return; // one site at a time
     const pop = this.alive.length;
     const wants: { kind: BuildingKind; why: string }[] = [];
-    if (this.houses().length * CAP.house < pop) wants.push({ kind: 'house', why: 'needHouse' });
+    if (this.buildings.filter((b) => b.kind === 'house').length * CAP.house < pop + (this.avgMood > 55 && this.res.food > 30 ? 2 : 0)) wants.push({ kind: 'house', why: 'needHouse' });
     const farmers = this.alive.filter((r) => r.role === 'farmer' || r.role === 'villager').length;
     if (this.count('farm') * CAP.farm < farmers && this.res.food < Math.max(60, this.policy.foodTarget * 0.6)) wants.push({ kind: 'farm', why: 'needFood' });
-    if ((this.res.food > this.cap() * 0.85 || this.cap() < this.policy.foodTarget) && this.count('store') < 3) wants.push({ kind: 'store', why: 'needStore' });
+    if ((this.res.food > this.cap() * 0.85 || this.cap() < this.policy.foodTarget) && this.count('store') < 3 && (pop >= 7 || this.res.food > this.cap() * 0.85)) wants.push({ kind: 'store', why: 'needStore' });
     const t = this.tier;
     if (t >= 1 && this.count('well') < 1 + (t >= 2 ? 1 : 0) + (t >= 3 ? 1 : 0)) wants.push({ kind: 'well', why: 'grow' });
     if (t >= 2 && this.count('smithy') < t - 0) wants.push({ kind: 'smithy', why: 'grow' });

@@ -2,7 +2,7 @@ export type Lang = 'ko' | 'en';
 const T = {
   ko: {
     day: '일차', tiers: ['촌락', '마을', '큰 마을', '읍'], seasons: ['봄', '여름', '가을', '겨울'], weather: { rain: '비', snow: '눈' }, newVillage: '새 마을', view: '시안', viewBack: '마을', lang: 'EN',
-    pause: '정지', note: '주민이 스스로 일하고 집을 짓습니다. 주민을 눌러 보세요.',
+    pause: '정지', note: '주민이 스스로 일하고 집을 짓습니다. 드래그/Q·E로 회전, 휠로 확대, 우클릭 드래그로 이동.',
     sampleNote: '외형 시안: 위 6종 건물, 아래 20명 주민 변주(직업별)', confirmNew: '현재 마을을 지우고 새 마을을 만들까요?',
     defaultName: '이름 없는 마을',
     res: { food: '식량', wood: '목재', stone: '석재', tools: '도구' },
@@ -16,7 +16,7 @@ const T = {
   },
   en: {
     day: 'Day', tiers: ['Hamlet', 'Village', 'Large village', 'Town'], seasons: ['Spring', 'Summer', 'Autumn', 'Winter'], weather: { rain: 'rain', snow: 'snow' }, newVillage: 'New', view: 'Sample', viewBack: 'Village', lang: '한',
-    pause: 'Pause', note: 'Residents work and build on their own. Tap one to look.',
+    pause: 'Pause', note: 'Residents work and build on their own. Drag or Q/E to rotate, wheel to zoom, right-drag to pan.',
     sampleNote: 'Look sample: 6 buildings above, 20 residents by role below', confirmNew: 'Discard this village and start a new one?',
     defaultName: 'Unnamed Village',
     res: { food: 'Food', wood: 'Wood', stone: 'Stone', tools: 'Tools' },

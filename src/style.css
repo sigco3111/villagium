@@ -43,3 +43,5 @@ button[aria-pressed="true"] { border-color: var(--brass); color: var(--brass); }
 #iv .hint { color: var(--ink2); margin-top: 8px; }
 @media (max-width: 520px) { #note { display: none; } }
 @media (max-width: 520px) { body.iv-open #panel { display: none; } }
+
+@media (max-width: 520px) { #rot-l, #rot-r { display: none; } }

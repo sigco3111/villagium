@@ -32,7 +32,7 @@ const camera = new THREE.PerspectiveCamera(48, 1, 0.5, 600);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true; controls.dampingFactor = 0.08;
 controls.maxPolarAngle = Math.PI * 0.46; controls.minDistance = 8; controls.maxDistance = 90;
-controls.enablePan = true; controls.screenSpacePanning = false;
+controls.enableRotate = true; controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }; canvas.addEventListener('contextmenu', (e) => e.preventDefault()); controls.enablePan = true; controls.screenSpacePanning = false;
 
 // ---- world ----
 function loadSave(): SaveData | null {
@@ -52,6 +52,23 @@ const useCatalog = new URLSearchParams(location.search).get('look') !== 'code';
 const village = new THREE.Group();
 scene.add(village);
 const bmesh = new Map<number, THREE.Mesh>();
+const siteMatWood = new THREE.MeshStandardMaterial({ color: 0x9a7448, roughness: 0.9 }), siteMatStone = new THREE.MeshStandardMaterial({ color: 0x8f8c84, roughness: 0.95 }), siteMatPlank = new THREE.MeshStandardMaterial({ color: 0xc29a62, roughness: 0.9 });
+const boxG = new THREE.BoxGeometry(1, 1, 1);
+function bx(mat: THREE.Material, w: number, h: number, d: number, x: number, y: number, z: number, ry = 0, rz = 0) { const m = new THREE.Mesh(boxG, mat); m.scale.set(w, h, d); m.position.set(x, y, z); m.rotation.set(0, ry, rz); m.castShadow = true; return m; }
+/** construction site: a pile of materials, then a timber frame */
+function makeSite(w: number, h: number, d: number) {
+  const g = new THREE.Group(); const pile = new THREE.Group(), frame = new THREE.Group();
+  for (let i = 0; i < 5; i++) pile.add(bx(siteMatWood, 0.18, 0.18, 1.5, w * 0.62 + (i % 3) * 0.2, 0.09 + Math.floor(i / 3) * 0.18, 0.1 + (i % 3) * 0.05, 0.1));
+  for (let i = 0; i < 4; i++) pile.add(bx(siteMatPlank, 0.9, 0.06, 0.4, -w * 0.62, 0.05 + i * 0.07, d * 0.3));
+  for (let i = 0; i < 3; i++) pile.add(bx(siteMatStone, 0.5, 0.35, 0.5, -w * 0.2 + i * 0.5, 0.18, d * 0.62, i));
+  const hw = w / 2, hd = d / 2, wh = h * 0.62;
+  for (const [x, z] of [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]]) frame.add(bx(siteMatWood, 0.2, wh, 0.2, x, wh / 2, z));
+  for (const y of [0.15, wh]) { frame.add(bx(siteMatWood, w, 0.16, 0.16, 0, y, -hd)); frame.add(bx(siteMatWood, w, 0.16, 0.16, 0, y, hd)); frame.add(bx(siteMatWood, 0.16, 0.16, d, -hw, y, 0)); frame.add(bx(siteMatWood, 0.16, 0.16, d, hw, y, 0)); }
+  frame.add(bx(siteMatWood, 0.14, 0.14, w * 1.15, 0, wh, -hd, Math.PI / 2 + 0.6, 0.0));
+  frame.add(bx(siteMatWood, w * 0.9, 0.14, 0.14, 0, wh + h * 0.28, 0)); frame.add(bx(siteMatWood, 0.14, h * 0.4, 0.14, -hw * 0.9, wh + h * 0.12, 0, 0, 0.0));
+  g.add(pile, frame); g.userData = { pile, frame }; return g;
+}
+const siteOf = new Map<number, THREE.Group>();
 function syncBuildings() {
   for (const b of sim.buildings) {
     let m = bmesh.get(b.id);
@@ -61,8 +78,22 @@ function syncBuildings() {
       m.position.set(b.x, terrain.heightAt(b.x, b.z), b.z); m.rotation.y = b.ry;
       village.add(m); bmesh.set(b.id, m);
     }
-    const p = b.progress >= 1 ? 1 : 0.34 + 0.66 * b.progress;
-    if (m.scale.y !== p) m.scale.y = p;
+    if (b.progress >= 1) {
+      m.visible = true; if (m.scale.y !== 1) m.scale.y = 1;
+      const st = siteOf.get(b.id); if (st) { village.remove(st); siteOf.delete(b.id); }
+      continue;
+    }
+    let st = siteOf.get(b.id);
+    if (!st) {
+      m.geometry.computeBoundingBox(); const bb = m.geometry.boundingBox!; const sz = bb.getSize(new THREE.Vector3());
+      st = makeSite(Math.max(1.6, sz.x * 0.85), Math.max(1.8, sz.y), Math.max(1.6, sz.z * 0.85));
+      st.position.copy(m.position); st.rotation.y = b.ry; village.add(st); siteOf.set(b.id, st);
+    }
+    const stage = b.progress < 0.3 ? 0 : b.progress < 0.78 ? 1 : 2; // materials, frame, nearly done
+    m.visible = stage === 2;
+    if (stage === 2) m.scale.y = 0.94 + 0.06 * ((b.progress - 0.78) / 0.22);
+    st.userData.frame.visible = stage === 1; st.userData.pile.visible = stage < 2;
+    st.userData.frame.scale.y = stage === 1 ? 0.35 + 0.65 * Math.min(1, (b.progress - 0.3) / 0.35) : 1;
   }
 }
 syncBuildings();
@@ -292,6 +323,11 @@ function renderIv(force = false) {
     renderIv(true);
   });
 }
+const keys = new Set<string>(); let rotBtn = 0;
+function rotateView(a: number) { const o = camera.position.clone().sub(controls.target); const c = Math.cos(a), sn = Math.sin(a); camera.position.set(controls.target.x + o.x * c - o.z * sn, camera.position.y, controls.target.z + o.x * sn + o.z * c); }
+addEventListener('keydown', (e) => { if (!(e.target instanceof HTMLInputElement)) keys.add(e.code); });
+addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
+for (const [id, v] of [['rot-l', -1], ['rot-r', 1]] as const) { const b = $(id); b.onpointerdown = () => { rotBtn = v; }; b.onpointerup = b.onpointerleave = b.onpointercancel = () => { if (rotBtn === v) rotBtn = 0; }; }
 $('btn-snd').onclick = () => { setSound(!soundOn); $('btn-snd').textContent = soundOn ? '♪ ON' : '♪ OFF'; };
 $('btn-snd').textContent = soundOn ? '♪ ON' : '♪ OFF';
 $('btn-iv').onclick = () => { ivOpen = !ivOpen; renderIv(true); };
@@ -378,6 +414,7 @@ function frame() {
   if (selected >= 0 && !inSample) { const pr = persons[selected].root.position; ring.position.set(pr.x, pr.y + 0.05, pr.z); ring.visible = true; if (Math.floor(elapsed * 4) !== frameTick) { frameTick = Math.floor(elapsed * 4); renderPanel(); } }
   if (Math.floor(elapsed * 4) !== hudTick) { hudTick = Math.floor(elapsed * 4); updateHud(); }
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('on'); }
+  { const k = (keys.has('KeyE') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyQ') || keys.has('ArrowLeft') ? 1 : 0) + rotBtn; if (k) rotateView(k * 1.4 * dt); }
   controls.update();
   renderer.render(scene, camera);
   if (elapsed - lastSave > 10) { lastSave = elapsed; localStorage.setItem(SAVE_KEY, JSON.stringify(sim.save())); }
