@@ -58,6 +58,7 @@ function syncBuildings() {
   }
 }
 syncBuildings();
+if (qs.has('raid')) { sim.raid.stage = 'warn'; sim.raid.t = 1; sim.raid.size = 4; }
 
 // residents
 initWFPeople(scene, 80);
@@ -100,6 +101,19 @@ const lineup: Person[] = [];
   }
 }
 
+const raiderP = new Map<number, Person>();
+function syncRaiders(alpha: number, elapsed: number, dt: number) {
+  const live = new Set<number>();
+  for (const rd of sim.raid.raiders) {
+    live.add(rd.id);
+    let p = raiderP.get(rd.id);
+    if (!p) { p = new Person(rollLook(makeRng(rd.id * 31 + 7), 'raider')); scene.add(p.root); raiderP.set(rd.id, p); }
+    const x = rd.px + (rd.x - rd.px) * alpha, z = rd.pz + (rd.z - rd.pz) * alpha;
+    p.root.position.set(x, terrain.heightAt(x, z), z); p.root.rotation.y = rd.heading - Math.PI / 2 * 0 ;
+    p.act = 'wander'; p.animate(dt, 1, elapsed); p.draw(elapsed);
+  }
+  for (const [id, p] of raiderP) if (!live.has(id)) { scene.remove(p.root); raiderP.delete(id); }
+}
 // ---- scanned props (CC0 Poly Haven via wild-fields-1648-ko, MIT), lazy ----
 const propsDone = new Set<number>();
 let wf: Awaited<ReturnType<typeof loadWF>> = null;
@@ -222,19 +236,24 @@ function renderIv(force = false) {
   el.hidden = !ivOpen || inSample;
   if (el.hidden) return;
   const pol = sim.policy, a6 = sim.cooldownLeft('a6'), a8 = sim.cooldownLeft('a8');
-  const sig = [lang, Math.floor(sim.influence), pol.focus, pol.foodTarget, pol.rest, Math.ceil(a6 * 10), Math.ceil(a8 * 10)].join();
+  const sig = [lang, sim.raid.stage, sim.policy.alert, sim.policy.protect, sim.policy.evac, sim.damaged, sim.fear, Math.floor(sim.res.wood / 10), Math.floor(sim.influence), pol.focus, pol.foodTarget, pol.rest, Math.ceil(a6 * 10), Math.ceil(a8 * 10)].join();
   if (!force && sig === ivSig) return; ivSig = sig;
   const cd = (v: number) => (v > 0 ? ` · ${d.cd} ${v.toFixed(1)}` : '');
   el.innerHTML = `<div class="inf"><span>${d.influence}</span><i><u style="width:${sim.influence / INF_CAP * 100}%"></u></i><b>${Math.floor(sim.influence)}</b></div>
   <h4>${d.a1}</h4><div class="row">${(['balanced', 'food', 'wood', 'stone'] as Focus[]).map((f) => `<button data-f="${f}" aria-pressed="${pol.focus === f}">${d.focus[f]}</button>`).join('')}</div>
   <h4>${d.a3}</h4><div class="stp"><button class="act" style="width:auto" data-ft="-20">-</button><b>${pol.foodTarget}</b><button class="act" style="width:auto" data-ft="20">+</button></div>
   <h4>${d.a4}</h4><div class="stp"><button class="act" style="width:auto" data-rs="-10">-</button><b>${pol.rest}</b><button class="act" style="width:auto" data-rs="10">+</button></div>
+  <h4>${d.d1}</h4><div class="row">${[0, 1, 2].map((a) => `<button data-al="${a}" aria-pressed="${pol.alert === a}">${d.alert[a]}</button>`).join('')}</div>
+  <h4>${d.d2}</h4><div class="row">${(['none', 'store', 'farm', 'house', 'tower'] as const).map((k) => `<button data-pr="${k}" aria-pressed="${(pol.protect ?? 'none') === k}">${d.protect[k]}</button>`).join('')}</div>
+  <button class="act" data-a="4" ${sim.raid.stage === 'none' || pol.evac || sim.influence < 15 ? 'disabled' : ''}>${d.d4}<small>${d.d4d}</small></button>
+  <button class="act" data-a="d8" ${(sim.damaged <= 0 && sim.fear <= 0) || sim.influence < 25 || sim.res.wood < 30 ? 'disabled' : ''}>${d.d8}<small>${d.d8d}</small></button>
   <button class="act" data-a="6" ${a6 > 0 || sim.influence < 40 ? 'disabled' : ''}>${d.a6} (40)${cd(a6)}<small>${d.a6d}</small></button>
   <button class="act" data-a="8" ${a8 > 0 || sim.influence < 20 ? 'disabled' : ''}>${d.a8} (20)${cd(a8)}<small>${d.a8d}</small></button>
   <div class="hint">${d.hint}</div>`;
   el.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.onclick = () => {
     const ds = b.dataset;
     if (ds.f) sim.setFocus(ds.f as Focus); if (ds.ft) sim.setFoodTarget(pol.foodTarget + Number(ds.ft)); if (ds.rs) sim.setRest(pol.rest + Number(ds.rs));
+    if (ds.al) sim.setAlert(Number(ds.al) as 0 | 1 | 2); if (ds.pr) sim.protectPlace(ds.pr === 'none' ? null : (ds.pr as 'store')); if (ds.a === '4') sim.evacuate(); if (ds.a === 'd8') sim.recover();
     if (ds.a === '6') sim.relief(); if (ds.a === '8') sim.holdFestival();
     renderIv(true);
   });
@@ -286,7 +305,7 @@ function frame() {
     const cur = yaw.get(p) ?? r.heading;
     let d = r.heading - cur; while (d > Math.PI) d -= 6.283; while (d < -Math.PI) d += 6.283;
     const ny = cur + d * Math.min(1, dt * 8); yaw.set(p, ny); p.root.rotation.y = ny;
-    p.act = r.act;
+    p.act = r.act === 'fight' ? 'wood' : r.act;
     p.animate(dt * Math.min(anim, 3), r.moving * (speed > 0 ? 1 : 0), elapsed);
   });
   lineup.forEach((p, i) => { p.act = i % 5 === 3 ? 'wood' : i % 5 === 4 ? 'build' : 'wander'; p.animate(dt, i % 2 === 0 && i % 5 < 3 ? 1 : 0, elapsed); });
@@ -294,6 +313,7 @@ function frame() {
   beginWF();
   const visibleSet = inSample ? lineup : persons;
   visibleSet.forEach((p, i) => { if (!inSample && sim.residents[i].gone) return; p.draw(elapsed); });
+  if (!inSample) syncRaiders(alpha, elapsed, dt);
   endWF();
   syncBuildings();
   if (wf && Math.floor(elapsed * 2) !== propTick) { propTick = Math.floor(elapsed * 2); addBuildingProps(); }

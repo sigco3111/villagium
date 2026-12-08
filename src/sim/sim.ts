@@ -7,20 +7,23 @@ export const TICK = 0.1;            // fixed sim step (seconds)
 export const DAY_SECONDS = 240;     // one game day at x1
 export const START_HOUR = 7;
 
-export type Act = 'wander' | 'eat' | 'sleep' | 'farm' | 'build' | 'wood' | 'stone' | 'forage' | 'trade' | 'patrol' | 'play' | 'chat';
-export type Why = 'hungry' | 'tired' | 'night' | 'job' | 'lowmood' | 'site' | 'nothing' | 'shortage';
+export type Act = 'wander' | 'eat' | 'sleep' | 'farm' | 'build' | 'wood' | 'stone' | 'forage' | 'trade' | 'patrol' | 'play' | 'chat' | 'fight' | 'hide';
+export type Why = 'hungry' | 'tired' | 'night' | 'job' | 'lowmood' | 'site' | 'nothing' | 'shortage' | 'defend' | 'danger';
 export type Res = { food: number; wood: number; stone: number; tools: number };
 export type Bld = { id: number; kind: BuildingKind; x: number; z: number; ry: number; progress: number; users: number[] };
 export type Resident = {
   id: number; nameIdx: number; role: Role; x: number; z: number; px: number; pz: number; tx: number; tz: number; heading: number;
   speed: number; moving: number; hunger: number; energy: number; mood: number; discontent: number;
-  act: Act; why: Why; gone?: boolean; target: number; left: number; arrived: boolean; home: number;
+  act: Act; why: Why; gone?: boolean; hp?: number; target: number; left: number; arrived: boolean; home: number;
 };
 export type Focus = 'balanced' | 'food' | 'wood' | 'stone';
-export type Policy = { focus: Focus; foodTarget: number; rest: number };
+export type Policy = { focus: Focus; foodTarget: number; rest: number; alert: 0 | 1 | 2; evac: boolean; protect: BuildingKind | null };
+export type Raider = { id: number; x: number; z: number; px: number; pz: number; hp: number; heading: number; moving: number; target: number; dw?: number; state: 'in' | 'flee'; tx: number; tz: number };
+export type Raid = { stage: 'none' | 'warn' | 'attack'; t: number; raiders: Raider[]; size: number };
+export const D2_COST = 25, D4_COST = 15, D8_COST = 25;
 export const INF_CAP = 100;
 export const A6_COST = 40, A8_COST = 20, A6_CD = 3, A8_CD = 2;
-export type SaveData = { v: 2; seed: number; simTime: number; name: string; res: Res; residents: Resident[]; buildings: Bld[]; nextB: number; influence?: number; policy?: Policy; cd?: { a6: number; a8: number }; festival?: number };
+export type SaveData = { v: 2; seed: number; simTime: number; name: string; res: Res; residents: Resident[]; buildings: Bld[]; nextB: number; influence?: number; policy?: Policy; cd?: { a6: number; a8: number }; festival?: number; raidNext?: number; damaged?: number; fear?: number };
 export type SimEvent = { t: number; key: string; kind?: BuildingKind };
 
 export const CAP: Record<BuildingKind, number> = { house: 2, farm: 3, store: 2, smithy: 2, well: 4, tower: 1 };
@@ -38,7 +41,8 @@ const START_LAYOUT: { kind: BuildingKind; ang: number; r: number }[] = [
 export class Sim {
   seed: number; time = 0; residents: Resident[] = []; buildings: Bld[] = []; events: SimEvent[] = [];
   res: Res = { food: 70, wood: 70, stone: 30, tools: 10 };
-  influence = 60; policy: Policy = { focus: 'balanced', foodTarget: 120, rest: 30 }; cd = { a6: -99, a8: -99 }; festival = 0; blight = 0; nextCrisis = 4 * DAY_SECONDS;
+  influence = 60; policy: Policy = { focus: 'balanced', foodTarget: 120, rest: 30, alert: 1, evac: false, protect: null };
+  raid: Raid = { stage: 'none', t: 0, raiders: [], size: 0 }; nextRaid = 6 * DAY_SECONDS; damaged = 0; fear = 0; nextRid = 1; cd = { a6: -99, a8: -99 }; festival = 0; blight = 0; nextCrisis = 4 * DAY_SECONDS;
   rng: Rng; private acc = 0; name: string; private nextB = 1; private decideT = 0;
   constructor(public terrain: Terrain, seed: number, name: string) {
     this.seed = seed; this.rng = makeRng(seed ^ 0xa11ce); this.name = name;
@@ -79,6 +83,92 @@ export class Sim {
     this.influence -= A8_COST; this.cd.a8 = this.time / DAY_SECONDS; this.res.food -= 15; this.festival = 40;
     this.log('festival'); return true;
   }
+  setAlert(a: 0 | 1 | 2) { this.policy.alert = a; }
+  /** D2: tell residents which kind of place matters most (they gather and defend there) */
+  protectPlace(k: BuildingKind | null): boolean {
+    if (k === this.policy.protect) return true;
+    if (k !== null) { if (this.influence < D2_COST) return false; this.influence -= D2_COST; }
+    this.policy.protect = k; return true;
+  }
+  /** D4: advise non-combatants to shelter during a raid */
+  evacuate(): boolean {
+    if (this.raid.stage === 'none' || this.policy.evac || this.influence < D4_COST) return false;
+    this.influence -= D4_COST; this.policy.evac = true; this.log('evac'); return true;
+  }
+  /** D8: recovery support after a raid */
+  recover(): boolean {
+    if ((this.damaged <= 0 && this.fear <= 0) || this.influence < D8_COST || this.res.wood < 30) return false;
+    this.influence -= D8_COST; this.res.wood -= 30; this.damaged = 0; this.fear = 0;
+    for (const r of this.alive) { r.discontent = Math.max(0, r.discontent - 30); r.mood = Math.min(100, r.mood + 10); }
+    this.log('recovered'); return true;
+  }
+  combatant(r: Resident) { return r.role === 'guard' || (r.role !== 'child' && r.role !== 'elder' && !this.policy.evac); }
+  private stepRaid() {
+    const R = this.raid;
+    if (R.stage === 'none') {
+      if (this.time >= this.nextRaid) {
+        R.stage = 'warn'; R.t = [30, 55, 85][this.policy.alert]; R.size = 3 + Math.floor(this.gameDay / 4); this.log('raidWarn');
+        for (const r of this.alive) r.left = 0;
+      }
+      return;
+    }
+    if (R.stage === 'warn') {
+      R.t -= TICK;
+      if (R.t <= 0) {
+        R.stage = 'attack';
+        for (let i = 0; i < R.size; i++) {
+          const a = this.rng.range(0, 6.28), rad = VILLAGE_R + 14;
+          const x = Math.cos(a) * rad + this.rng.range(-3, 3), z = Math.sin(a) * rad + this.rng.range(-3, 3);
+          const pool = this.buildings.filter((b) => b.progress >= 1 && b.kind !== 'well');
+          const pk = this.policy.protect ? pool.filter((b) => b.kind === this.policy.protect) : [];
+          const tb = (pk.length ? pk : pool)[this.rng.int(0, Math.max(0, (pk.length ? pk : pool).length - 1))];
+          R.raiders.push({ id: this.nextRid++, x, z, px: x, pz: z, hp: 30, heading: 0, moving: 1, target: tb?.id ?? 1, state: 'in', tx: tb?.x ?? 0, tz: tb?.z ?? 0 });
+        }
+        this.log('raidStart');
+        for (const r of this.alive) r.left = 0;
+      }
+      return;
+    }
+    // attack
+    let anyIn = false;
+    for (const rd of R.raiders) {
+      rd.px = rd.x; rd.pz = rd.z;
+      if (rd.state === 'in') {
+        anyIn = true;
+        const dx = rd.tx - rd.x, dz = rd.tz - rd.z, d = Math.hypot(dx, dz);
+        if (d < 2.2 && rd.dw === undefined) {
+          const b = this.bld(rd.target);
+          if (b) { this.res.food *= 0.8; this.res.wood *= 0.85; this.damaged++; this.log('raidHit', b.kind); }
+          rd.dw = 7; rd.moving = 0;
+        } else if (rd.dw !== undefined) {
+          rd.dw -= TICK;
+          if (rd.dw <= 0) { rd.moving = 1; rd.state = 'flee'; const a = Math.atan2(rd.z, rd.x); rd.tx = Math.cos(a) * (VILLAGE_R + 30); rd.tz = Math.sin(a) * (VILLAGE_R + 30); }
+        } else { rd.x += (dx / d) * 1.7 * TICK; rd.z += (dz / d) * 1.7 * TICK; rd.heading = Math.atan2(dx, dz); }
+      } else {
+        const dx = rd.tx - rd.x, dz = rd.tz - rd.z, d = Math.hypot(dx, dz);
+        if (d < 1) rd.hp = 0; else { rd.x += (dx / d) * 2 * TICK; rd.z += (dz / d) * 2 * TICK; rd.heading = Math.atan2(dx, dz); }
+      }
+      // fight nearby residents
+      for (const r of this.alive) {
+        if (r.hp === undefined) r.hp = 100;
+        const dd = Math.hypot(r.x - rd.x, r.z - rd.z);
+        if (dd < 1.9) {
+          const dmg = r.role === 'guard' ? 11 : this.combatant(r) ? 5 : 0;
+          rd.hp -= dmg * (1 + this.policy.alert * 0.15) * TICK;
+          if (rd.state === 'in' || dmg > 0) { r.hp -= 5 * TICK; if (r.hp <= 0) { r.gone = true; this.release(r); this.log('died'); this.fear += 1; this.assignHomes(); } }
+        }
+      }
+    }
+    R.raiders = R.raiders.filter((rd) => rd.hp > 0);
+    if (!anyIn || R.raiders.length === 0) {
+      const lost = this.damaged > 0;
+      R.stage = 'none'; R.raiders = []; this.policy.evac = false;
+      this.nextRaid = this.time + this.rng.range(6, 9) * DAY_SECONDS;
+      if (lost) { this.fear += 2; for (const r of this.alive) r.discontent = Math.min(99, r.discontent + 12 * this.fear / 2); this.log('raidLoss'); }
+      else { for (const r of this.alive) r.mood = Math.min(100, r.mood + 12); this.log('raidWin'); }
+      for (const r of this.alive) r.left = 0;
+    }
+  }
   houses() { return this.buildings.filter((b) => b.kind === 'house' && b.progress >= 1); }
   count(kind: BuildingKind, builtOnly = true) { return this.buildings.filter((b) => b.kind === kind && (!builtOnly || b.progress >= 1)).length; }
   cap(): number { return 80 + this.count('store') * 120; }
@@ -110,6 +200,7 @@ export class Sim {
       this.blight = 2 * DAY_SECONDS; this.res.food *= 0.6; this.log('blight');
     }
     if (this.blight > 0) this.blight -= TICK;
+    this.stepRaid();
     if (this.festival > 0) { this.festival -= TICK; for (const r of this.alive) r.mood = Math.min(100, r.mood + 0.5 * TICK); }
     // influence regenerates with mood and prosperity (8/day at neutral)
     const mult = 0.5 + (this.avgMood / 100) * 0.9 + (this.res.food > 80 ? 0.15 : 0);
@@ -140,9 +231,14 @@ export class Sim {
     r.px = r.x; r.pz = r.z;
     // move toward target
     const dx = r.tx - r.x, dz = r.tz - r.z, d = Math.hypot(dx, dz);
+    if (r.act === 'fight' && this.raid.stage === 'attack' && this.raid.raiders.length) {
+      let best = this.raid.raiders[0], bd = 1e9;
+      for (const rd of this.raid.raiders) { const dd = Math.hypot(rd.x - r.x, rd.z - r.z); if (dd < bd) { bd = dd; best = rd; } }
+      r.tx = best.x; r.tz = best.z; if (bd > 1.2) r.arrived = false;
+    }
     if (!r.arrived) {
       if (d < 0.35) { r.arrived = true; r.moving = 0; this.onArrive(r); }
-      else { const s = r.speed * TICK; r.x += (dx / d) * s; r.z += (dz / d) * s; r.heading = Math.atan2(dx, dz); r.moving = 1; }
+      else { const s = r.speed * (r.act === 'fight' ? 1.7 : 1) * TICK; r.x += (dx / d) * s; r.z += (dz / d) * s; r.heading = Math.atan2(dx, dz); r.moving = 1; }
       return;
     }
     r.moving = 0;
@@ -159,7 +255,7 @@ export class Sim {
   private release(r: Resident) { const b = this.bld(r.target); if (b) b.users = b.users.filter((u) => u !== r.id); }
 
   private doWork(r: Resident) {
-    const q = TICK * (this.res.tools > 0 ? 1.15 : 0.9) * (1 - (this.policy.rest - 30) * 0.006);
+    const q = TICK * (this.res.tools > 0 ? 1.15 : 0.9) * (1 - this.policy.alert * 0.05) * (1 - (this.policy.rest - 30) * 0.006);
     switch (r.act) {
       case 'farm': this.res.food += 0.3 * q * (this.blight > 0 ? 0.35 : 1); break;
       case 'forage': this.res.food += 0.07 * q; break;
@@ -191,6 +287,18 @@ export class Sim {
     const home = this.bld(r.home);
     type Opt = { s: number; run: () => void };
     const opts: Opt[] = [];
+    if (this.raid.stage === 'attack' && this.raid.raiders.length) {
+      let best = this.raid.raiders[0], bd = 1e9;
+      for (const rd of this.raid.raiders) { const dd = Math.hypot(rd.x - r.x, rd.z - r.z); if (dd < bd) { bd = dd; best = rd; } }
+      if (this.combatant(r)) { r.left = 0; this.go(r, 'fight', 'defend', best.x, best.z, 1.2); return; }
+      const wb = this.bld(1)!; const [x, z] = this.spot(wb, 2.5); this.go(r, 'hide', 'danger', x, z, 8, wb.id); return;
+    }
+    if (this.raid.stage === 'warn' && (this.policy.evac || !this.combatant(r))) {
+      const wb = this.bld(1)!; const [x, z] = this.spot(wb, 2.5); this.go(r, 'hide', 'danger', x, z, 8, wb.id); return;
+    }
+    if (this.raid.stage === 'warn' && r.role === 'guard') {
+      const pb = this.policy.protect ? this.buildings.find((b) => b.kind === this.policy.protect) : this.bld(1); const [x, z] = this.spot(pb, 2); this.go(r, 'patrol', 'defend', x, z, 8); return;
+    }
     const noise = () => this.rng.range(0, 0.12);
 
     // eat
@@ -299,9 +407,9 @@ export class Sim {
     }
     return null;
   }
-  save(): SaveData { return { v: 2, seed: this.seed, simTime: this.time, name: this.name, res: this.res, residents: this.residents, buildings: this.buildings, nextB: this.nextB, influence: this.influence, policy: this.policy, cd: this.cd, festival: this.festival }; }
+  save(): SaveData { return { v: 2, seed: this.seed, simTime: this.time, name: this.name, res: this.res, residents: this.residents, buildings: this.buildings, nextB: this.nextB, influence: this.influence, policy: this.policy, cd: this.cd, festival: this.festival, raidNext: this.nextRaid, damaged: this.damaged, fear: this.fear }; }
   load(d: SaveData) {
-    this.res = d.res; this.residents = d.residents; this.buildings = d.buildings; this.nextB = d.nextB; this.time = d.simTime; if (d.influence !== undefined) this.influence = d.influence; if (d.policy) this.policy = d.policy; if (d.cd) this.cd = d.cd; this.festival = d.festival ?? 0;
+    this.res = d.res; this.residents = d.residents; this.buildings = d.buildings; this.nextB = d.nextB; this.time = d.simTime; if (d.influence !== undefined) this.influence = d.influence; if (d.policy) this.policy = d.policy; if (d.cd) this.cd = d.cd; this.festival = d.festival ?? 0; if (d.raidNext) this.nextRaid = d.raidNext; this.damaged = d.damaged ?? 0; this.fear = d.fear ?? 0; this.policy = Object.assign({ alert: 1, evac: false, protect: null }, this.policy) as Policy;
     this.rng = makeRng(this.seed ^ Math.floor(this.time * 10));
     for (const r of this.residents) { r.px = r.x; r.pz = r.z; }
   }
