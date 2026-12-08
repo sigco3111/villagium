@@ -8,6 +8,7 @@ import { WPerson as Person } from './gfx/wperson';
 import { initWFPeople, beginWF, endWF } from './gfx/wfpeople';
 import { detailMaterial } from './gfx/detail';
 import { sharedMat } from './gfx/bake';
+import { cue, setSound, soundOn } from './audio';
 import { Fx } from './gfx/fx';
 import { loadWF } from './gfx/wf';
 import { FOOTPRINT, KINDS, makeBuilding } from './gfx/buildings';
@@ -285,6 +286,8 @@ function renderIv(force = false) {
     renderIv(true);
   });
 }
+$('btn-snd').onclick = () => { setSound(!soundOn); $('btn-snd').textContent = soundOn ? '♪ ON' : '♪ OFF'; };
+$('btn-snd').textContent = soundOn ? '♪ ON' : '♪ OFF';
 $('btn-iv').onclick = () => { ivOpen = !ivOpen; renderIv(true); };
 let lastEv = 0, toastT = 0;
 function updateHud() {
@@ -292,7 +295,7 @@ function updateHud() {
   $('resbar').innerHTML = (['food', 'wood', 'stone', 'tools'] as const).map((k) => `<span>${d.res[k]}<b>${Math.floor(rs[k])}</b></span>`).join('');
   renderIv();
   const ev = sim.events[sim.events.length - 1];
-  if (ev && ev.t !== lastEv) { lastEv = ev.t; $('toast').textContent = `${ev.kind ? d.kinds[ev.kind] + ' ' : ''}${d.ev[ev.key as keyof typeof d.ev] ?? ev.key}`; $('toast').classList.add('on'); toastT = 4; }
+  if (ev && ev.t !== lastEv) { lastEv = ev.t; cue(ev.key); $('toast').textContent = `${ev.kind ? d.kinds[ev.kind] + ' ' : ''}${d.ev[ev.key as keyof typeof d.ev] ?? ev.key}`; $('toast').classList.add('on'); toastT = 4; }
 }
 setView(inSample);
 if (qs.has('cam')) { const v = qs.get('cam')!.split(',').map(Number); camera.position.set(v[0], v[1], v[2]); controls.target.set(v[3], v[4], v[5]); controls.update(); }
