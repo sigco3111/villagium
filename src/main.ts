@@ -3,7 +3,9 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { makeRng } from './rng';
 import { Terrain, VILLAGE_R } from './gfx/terrain';
 import { Sky } from './gfx/sky';
-import { Person, ROLES, rollLook } from './gfx/people';
+import { ROLES, rollLook } from './gfx/people';
+import { WPerson as Person } from './gfx/wperson';
+import { initWFPeople, beginWF, endWF } from './gfx/wfpeople';
 import { loadWF } from './gfx/wf';
 import { FOOTPRINT, KINDS, makeBuilding } from './gfx/buildings';
 import { Sim, SaveData, DAY_SECONDS, Bld } from './sim/sim';
@@ -58,6 +60,7 @@ function syncBuildings() {
 syncBuildings();
 
 // residents
+initWFPeople(scene, 80);
 const persons: Person[] = [];
 let selected = -1;
 const prng = makeRng(seed ^ 0x9e0b);
@@ -256,9 +259,15 @@ function frame() {
     const cur = yaw.get(p) ?? r.heading;
     let d = r.heading - cur; while (d > Math.PI) d -= 6.283; while (d < -Math.PI) d += 6.283;
     const ny = cur + d * Math.min(1, dt * 8); yaw.set(p, ny); p.root.rotation.y = ny;
+    p.act = r.act;
     p.animate(dt * Math.min(anim, 3), r.moving * (speed > 0 ? 1 : 0), elapsed);
   });
-  lineup.forEach((p, i) => p.animate(dt, i % 2 === 0 ? 1 : 0, elapsed));
+  lineup.forEach((p, i) => { p.act = i % 5 === 3 ? 'wood' : i % 5 === 4 ? 'build' : 'wander'; p.animate(dt, i % 2 === 0 && i % 5 < 3 ? 1 : 0, elapsed); });
+  scene.updateMatrixWorld();
+  beginWF();
+  const visibleSet = inSample ? lineup : persons;
+  for (const p of visibleSet) p.draw(elapsed);
+  endWF();
   syncBuildings();
   if (wf && Math.floor(elapsed * 2) !== propTick) { propTick = Math.floor(elapsed * 2); addBuildingProps(); }
   propGroup.visible = !inSample;
