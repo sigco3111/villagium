@@ -242,7 +242,7 @@ function renderPanel() {
   const d = t(lang), r = sim.residents[selected];
   el.hidden = false;
   el.innerHTML = `<h3>${NAMES[lang][r.nameIdx]}</h3><div class="sub">${ROLE_LABEL[lang][r.role]}${r.home === 0 ? ' · ' + d.homeless : ''}</div>` +
-    bar(d.needs.hunger, r.hunger, true) + bar(d.needs.energy, r.energy) + bar(d.needs.mood, r.mood) +
+    bar(d.needs.hunger, r.hunger, true) + bar(d.needs.energy, r.energy) + bar(d.needs.mood, r.mood) + bar(d.needs.disc + ' · ' + (d as any).stages[r.discontent < 15 ? 0 : r.discontent < 50 ? 1 : r.discontent < 80 ? 2 : 3], r.discontent) +
     `<div class="why">${d.acts[r.act]} · ${d.why[r.why]}</div>`;
 }
 let ivTab: 'peace' | 'def' | 'auto' = 'peace';
