@@ -8,7 +8,7 @@ import { WPerson as Person } from './gfx/wperson';
 import { initWFPeople, beginWF, endWF } from './gfx/wfpeople';
 import { loadWF } from './gfx/wf';
 import { FOOTPRINT, KINDS, makeBuilding } from './gfx/buildings';
-import { Sim, SaveData, DAY_SECONDS, Bld } from './sim/sim';
+import { Sim, SaveData, DAY_SECONDS, Bld, Focus, INF_CAP } from './sim/sim';
 import { Lang, NAMES, ROLE_LABEL, t } from './i18n';
 
 const SAVE_KEY = 'villagium-save-v1', LANG_KEY = 'villagium-lang';
@@ -167,7 +167,7 @@ if (qs.has('cam')) {
 const $ = (id: string) => document.getElementById(id)!;
 const speeds = [0, 1, 2, 4];
 function refreshUI() {
-  renderPanel();
+  renderPanel(); $('btn-iv').style.display = inSample ? 'none' : ''; renderIv(true);
   const d = t(lang);
   document.documentElement.lang = lang;
   $('btn-view').textContent = inSample ? d.viewBack : d.view;
@@ -201,7 +201,7 @@ canvas.addEventListener('pointerup', (e) => {
   persons.forEach((p, i) => { const hit = ray.intersectObject(p.root, true)[0]; if (hit && hit.distance < bd) { bd = hit.distance; best = i; } });
   if (best < 0) { // forgiving tap: nearest resident within a screen radius
     const v = new THREE.Vector3();
-    persons.forEach((p, i) => { v.copy(p.root.position); v.y += 1; v.project(camera); const dx = (v.x - ptr.x) * innerWidth / 2, dy = (v.y - ptr.y) * innerHeight / 2; const d = Math.hypot(dx, dy); if (d < 34 && d < bd) { bd = d; best = i; } });
+    persons.forEach((p, i) => { if (sim.residents[i].gone) return; v.copy(p.root.position); v.y += 1; v.project(camera); const dx = (v.x - ptr.x) * innerWidth / 2, dy = (v.y - ptr.y) * innerHeight / 2; const d = Math.hypot(dx, dy); if (d < 34 && d < bd) { bd = d; best = i; } });
   }
   selected = best; renderPanel();
 });
@@ -215,10 +215,36 @@ function renderPanel() {
     bar(d.needs.hunger, r.hunger, true) + bar(d.needs.energy, r.energy) + bar(d.needs.mood, r.mood) +
     `<div class="why">${d.acts[r.act]} · ${d.why[r.why]}</div>`;
 }
+let ivOpen = qs.has('iv'), ivSig = '';
+function renderIv(force = false) {
+  const el = $('iv'), d = t(lang).iv;
+  $('btn-iv').textContent = d.open;
+  el.hidden = !ivOpen || inSample;
+  if (el.hidden) return;
+  const pol = sim.policy, a6 = sim.cooldownLeft('a6'), a8 = sim.cooldownLeft('a8');
+  const sig = [lang, Math.floor(sim.influence), pol.focus, pol.foodTarget, pol.rest, Math.ceil(a6 * 10), Math.ceil(a8 * 10)].join();
+  if (!force && sig === ivSig) return; ivSig = sig;
+  const cd = (v: number) => (v > 0 ? ` · ${d.cd} ${v.toFixed(1)}` : '');
+  el.innerHTML = `<div class="inf"><span>${d.influence}</span><i><u style="width:${sim.influence / INF_CAP * 100}%"></u></i><b>${Math.floor(sim.influence)}</b></div>
+  <h4>${d.a1}</h4><div class="row">${(['balanced', 'food', 'wood', 'stone'] as Focus[]).map((f) => `<button data-f="${f}" aria-pressed="${pol.focus === f}">${d.focus[f]}</button>`).join('')}</div>
+  <h4>${d.a3}</h4><div class="stp"><button class="act" style="width:auto" data-ft="-20">-</button><b>${pol.foodTarget}</b><button class="act" style="width:auto" data-ft="20">+</button></div>
+  <h4>${d.a4}</h4><div class="stp"><button class="act" style="width:auto" data-rs="-10">-</button><b>${pol.rest}</b><button class="act" style="width:auto" data-rs="10">+</button></div>
+  <button class="act" data-a="6" ${a6 > 0 || sim.influence < 40 ? 'disabled' : ''}>${d.a6} (40)${cd(a6)}<small>${d.a6d}</small></button>
+  <button class="act" data-a="8" ${a8 > 0 || sim.influence < 20 ? 'disabled' : ''}>${d.a8} (20)${cd(a8)}<small>${d.a8d}</small></button>
+  <div class="hint">${d.hint}</div>`;
+  el.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.onclick = () => {
+    const ds = b.dataset;
+    if (ds.f) sim.setFocus(ds.f as Focus); if (ds.ft) sim.setFoodTarget(pol.foodTarget + Number(ds.ft)); if (ds.rs) sim.setRest(pol.rest + Number(ds.rs));
+    if (ds.a === '6') sim.relief(); if (ds.a === '8') sim.holdFestival();
+    renderIv(true);
+  });
+}
+$('btn-iv').onclick = () => { ivOpen = !ivOpen; renderIv(true); };
 let lastEv = 0, toastT = 0;
 function updateHud() {
   const d = t(lang), rs = sim.res;
   $('resbar').innerHTML = (['food', 'wood', 'stone', 'tools'] as const).map((k) => `<span>${d.res[k]}<b>${Math.floor(rs[k])}</b></span>`).join('');
+  renderIv();
   const ev = sim.events[sim.events.length - 1];
   if (ev && ev.t !== lastEv) { lastEv = ev.t; $('toast').textContent = `${ev.kind ? d.kinds[ev.kind] + ' ' : ''}${d.ev[ev.key as keyof typeof d.ev] ?? ev.key}`; $('toast').classList.add('on'); toastT = 4; }
 }
@@ -253,6 +279,7 @@ function frame() {
   terrain.water.position.y = Math.sin(elapsed * 0.6) * 0.03;
   const anim = Math.max(speed, 0.0001);
   sim.residents.forEach((r, i) => {
+    if (r.gone) return;
     const p = persons[i];
     const x = r.px + (r.x - r.px) * alpha, z = r.pz + (r.z - r.pz) * alpha;
     p.root.position.set(x, terrain.heightAt(x, z), z);
@@ -266,7 +293,7 @@ function frame() {
   scene.updateMatrixWorld();
   beginWF();
   const visibleSet = inSample ? lineup : persons;
-  for (const p of visibleSet) p.draw(elapsed);
+  visibleSet.forEach((p, i) => { if (!inSample && sim.residents[i].gone) return; p.draw(elapsed); });
   endWF();
   syncBuildings();
   if (wf && Math.floor(elapsed * 2) !== propTick) { propTick = Math.floor(elapsed * 2); addBuildingProps(); }
@@ -284,4 +311,4 @@ frame();
 addEventListener('visibilitychange', () => { if (document.hidden) localStorage.setItem(SAVE_KEY, JSON.stringify(sim.save())); });
 
 // debug hook for automated checks
-(window as unknown as Record<string, unknown>).__villagium = { sim, terrain, version: '0.2.0-m2', dayLength: DAY_SECONDS, names: NAMES, roleLabel: ROLE_LABEL, VILLAGE_R };
+(window as unknown as Record<string, unknown>).__villagium = { sim, terrain, version: '0.3.0-m3', dayLength: DAY_SECONDS, names: NAMES, roleLabel: ROLE_LABEL, VILLAGE_R };

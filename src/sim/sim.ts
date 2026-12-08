@@ -14,9 +14,13 @@ export type Bld = { id: number; kind: BuildingKind; x: number; z: number; ry: nu
 export type Resident = {
   id: number; nameIdx: number; role: Role; x: number; z: number; px: number; pz: number; tx: number; tz: number; heading: number;
   speed: number; moving: number; hunger: number; energy: number; mood: number; discontent: number;
-  act: Act; why: Why; target: number; left: number; arrived: boolean; home: number;
+  act: Act; why: Why; gone?: boolean; target: number; left: number; arrived: boolean; home: number;
 };
-export type SaveData = { v: 2; seed: number; simTime: number; name: string; res: Res; residents: Resident[]; buildings: Bld[]; nextB: number };
+export type Focus = 'balanced' | 'food' | 'wood' | 'stone';
+export type Policy = { focus: Focus; foodTarget: number; rest: number };
+export const INF_CAP = 100;
+export const A6_COST = 40, A8_COST = 20, A6_CD = 3, A8_CD = 2;
+export type SaveData = { v: 2; seed: number; simTime: number; name: string; res: Res; residents: Resident[]; buildings: Bld[]; nextB: number; influence?: number; policy?: Policy; cd?: { a6: number; a8: number }; festival?: number };
 export type SimEvent = { t: number; key: string; kind?: BuildingKind };
 
 export const CAP: Record<BuildingKind, number> = { house: 2, farm: 3, store: 2, smithy: 2, well: 4, tower: 1 };
@@ -34,6 +38,7 @@ const START_LAYOUT: { kind: BuildingKind; ang: number; r: number }[] = [
 export class Sim {
   seed: number; time = 0; residents: Resident[] = []; buildings: Bld[] = []; events: SimEvent[] = [];
   res: Res = { food: 70, wood: 70, stone: 30, tools: 10 };
+  influence = 60; policy: Policy = { focus: 'balanced', foodTarget: 120, rest: 30 }; cd = { a6: -99, a8: -99 }; festival = 0;
   rng: Rng; private acc = 0; name: string; private nextB = 1; private decideT = 0;
   constructor(public terrain: Terrain, seed: number, name: string) {
     this.seed = seed; this.rng = makeRng(seed ^ 0xa11ce); this.name = name;
@@ -54,13 +59,33 @@ export class Sim {
   get gameDay() { return Math.floor((this.time / DAY_SECONDS) + START_HOUR / 24) + 1; }
   get hour() { return ((this.time / DAY_SECONDS) * 24 + START_HOUR) % 24; }
   get isNight() { const h = this.hour; return h >= 21 || h < 5.5; }
+  get alive() { return this.residents.filter((r) => !r.gone); }
+  get avgMood() { const a = this.alive; return a.length ? a.reduce((t, r) => t + r.mood, 0) / a.length : 0; }
+  cooldownLeft(k: 'a6' | 'a8') { return Math.max(0, this.cd[k] + (k === 'a6' ? A6_CD : A8_CD) - this.time / DAY_SECONDS); }
+  setFocus(f: Focus) { this.policy.focus = f; }
+  setFoodTarget(v: number) { this.policy.foodTarget = Math.max(40, Math.min(400, v)); }
+  setRest(v: number) { this.policy.rest = Math.max(0, Math.min(100, v)); }
+  /** A6 relief supplies */
+  relief(): boolean {
+    if (this.influence < A6_COST || this.cooldownLeft('a6') > 0 || this.res.food < 20) return false;
+    this.influence -= A6_COST; this.cd.a6 = this.time / DAY_SECONDS;
+    this.res.food -= 20;
+    for (const r of this.alive) { r.hunger = Math.max(0, r.hunger - 45); r.mood = Math.min(100, r.mood + 12); r.discontent = Math.max(0, r.discontent - 25); }
+    this.log('relief'); return true;
+  }
+  /** A8 festival */
+  holdFestival(): boolean {
+    if (this.influence < A8_COST || this.cooldownLeft('a8') > 0 || this.res.food < 15) return false;
+    this.influence -= A8_COST; this.cd.a8 = this.time / DAY_SECONDS; this.res.food -= 15; this.festival = 40;
+    this.log('festival'); return true;
+  }
   houses() { return this.buildings.filter((b) => b.kind === 'house' && b.progress >= 1); }
   count(kind: BuildingKind, builtOnly = true) { return this.buildings.filter((b) => b.kind === kind && (!builtOnly || b.progress >= 1)).length; }
   cap(): number { return 80 + this.count('store') * 120; }
 
   private assignHomes() {
     const hs = this.houses(); const fill = new Map<number, number>();
-    for (const r of this.residents) {
+    for (const r of this.alive) {
       const h = hs.find((b) => (fill.get(b.id) ?? 0) < CAP.house);
       if (h) { r.home = h.id; fill.set(h.id, (fill.get(h.id) ?? 0) + 1); } else r.home = 0;
     }
@@ -79,7 +104,11 @@ export class Sim {
 
   private step() {
     this.time += TICK;
-    for (const r of this.residents) this.stepResident(r);
+    for (const r of this.residents) if (!r.gone) this.stepResident(r);
+    if (this.festival > 0) { this.festival -= TICK; for (const r of this.alive) r.mood = Math.min(100, r.mood + 0.5 * TICK); }
+    // influence regenerates with mood and prosperity (8/day at neutral)
+    const mult = 0.5 + (this.avgMood / 100) * 0.9 + (this.res.food > 80 ? 0.15 : 0);
+    this.influence = Math.min(INF_CAP, this.influence + (8 / DAY_SECONDS) * TICK * mult);
     this.decideT -= TICK;
     if (this.decideT <= 0) { this.decideT = 15; this.planConstruction(); }
     const cap = this.cap();
@@ -98,8 +127,10 @@ export class Sim {
     // mood drifts to a target that reflects needs
     let target = 72 - Math.max(0, r.hunger - 50) * 0.7 - Math.max(0, 55 - r.energy) * 0.35 - (r.home === 0 ? 12 : 0);
     if (r.act === 'chat' || r.act === 'play') target += 8;
+    target += (this.policy.rest - 30) * 0.12 + (this.festival > 0 ? 10 : 0);
     r.mood += (target - r.mood) * 0.01 * TICK * 10 * 0.1;
     r.discontent = r.mood < 38 ? Math.min(100, r.discontent + 0.5 * TICK) : Math.max(0, r.discontent - 0.3 * TICK);
+    if (r.discontent >= 100) { r.gone = true; this.release(r); this.log('left'); this.assignHomes(); return; }
 
     r.px = r.x; r.pz = r.z;
     // move toward target
@@ -123,7 +154,7 @@ export class Sim {
   private release(r: Resident) { const b = this.bld(r.target); if (b) b.users = b.users.filter((u) => u !== r.id); }
 
   private doWork(r: Resident) {
-    const q = TICK * (this.res.tools > 0 ? 1.15 : 0.9);
+    const q = TICK * (this.res.tools > 0 ? 1.15 : 0.9) * (1 - (this.policy.rest - 30) * 0.006);
     switch (r.act) {
       case 'farm': this.res.food += 0.3 * q; break;
       case 'forage': this.res.food += 0.07 * q; break;
@@ -189,8 +220,8 @@ export class Sim {
           break;
         case 'builder':
           if (site) opts.push({ s: w + 0.4, run: () => { const [x, z] = this.spot(site, 1.6); this.go(r, 'build', 'site', x, z, 25, site.id); } });
-          else if (lowWood || this.res.stone <= 20) opts.push({ s: w, run: () => { const p = forest(); this.go(r, this.res.stone < this.res.wood * 0.5 ? 'stone' : 'wood', 'shortage', p[0], p[1], 18); } });
-          else opts.push({ s: w * 0.9, run: () => { const p = forest(); this.go(r, 'wood', 'job', p[0], p[1], 18); } });
+          else if (lowWood || this.res.stone <= 20) opts.push({ s: w, run: () => { const p = forest(); this.go(r, this.pickGather(), 'shortage', p[0], p[1], 18); } });
+          else opts.push({ s: w * 0.9, run: () => { const p = forest(); this.go(r, this.pickGather(), 'job', p[0], p[1], 18); } });
           break;
         case 'merchant': {
           const st = store; if (st) opts.push({ s: w, run: () => { const [x, z] = this.spot(st, 1.2); this.go(r, 'trade', 'job', x, z, 20, st.id); } });
@@ -201,7 +232,7 @@ export class Sim {
         case 'elder': { const wb = this.bld(1)!; opts.push({ s: w * 0.8, run: () => { const [x, z] = this.spot(wb, 1.5); this.go(r, 'chat', 'job', x, z, 18, wb.id); } }); break; }
         default: {
           if (site && this.res.wood >= 0) opts.push({ s: w * 0.7, run: () => { const [x, z] = this.spot(site, 1.6); this.go(r, 'build', 'site', x, z, 20, site.id); } });
-          opts.push({ s: w * 0.8, run: () => { const p = forest(); const a: Act = lowFood ? 'forage' : lowWood ? 'wood' : 'stone'; this.go(r, a, lowFood || lowWood ? 'shortage' : 'job', p[0], p[1], 16); } });
+          opts.push({ s: w * 0.8, run: () => { const p = forest(); const a: Act = lowFood ? 'forage' : this.pickGather(); this.go(r, a, lowFood || lowWood ? 'shortage' : 'job', p[0], p[1], 16); } });
         }
       }
     }
@@ -211,6 +242,13 @@ export class Sim {
     opts[0].run();
   }
 
+  private pickGather(): Act {
+    const f = this.policy.focus;
+    const w = { wood: f === 'wood' ? 3 : f === 'balanced' ? 2 : 1, stone: f === 'stone' ? 3 : f === 'balanced' ? 1.2 : 1, forage: f === 'food' ? 3 : 0.4 };
+    if (this.res.wood < this.res.stone * 0.7) w.wood *= 2;
+    const tot = w.wood + w.stone + w.forage; let x = this.rng.range(0, tot);
+    if ((x -= w.wood) < 0) return 'wood'; if ((x -= w.stone) < 0) return 'stone'; return 'forage';
+  }
   private randomLand(): [number, number] {
     for (let i = 0; i < 12; i++) {
       const a = this.rng.range(0, 6.28), rad = this.rng.range(1.5, VILLAGE_R + 4);
@@ -228,12 +266,12 @@ export class Sim {
   // ---- autonomous construction (the player only nudges needs, never places buildings) ----
   planConstruction() {
     if (this.buildings.some((b) => b.progress < 1)) return; // one site at a time
-    const pop = this.residents.length;
+    const pop = this.alive.length;
     const wants: { kind: BuildingKind; why: string }[] = [];
     if (this.houses().length * CAP.house < pop) wants.push({ kind: 'house', why: 'needHouse' });
-    const farmers = this.residents.filter((r) => r.role === 'farmer' || r.role === 'villager').length;
-    if (this.count('farm') * CAP.farm < farmers && this.res.food < 60) wants.push({ kind: 'farm', why: 'needFood' });
-    if (this.res.food > this.cap() * 0.85 && this.count('store') < 3) wants.push({ kind: 'store', why: 'needStore' });
+    const farmers = this.alive.filter((r) => r.role === 'farmer' || r.role === 'villager').length;
+    if (this.count('farm') * CAP.farm < farmers && this.res.food < Math.max(60, this.policy.foodTarget * 0.6)) wants.push({ kind: 'farm', why: 'needFood' });
+    if ((this.res.food > this.cap() * 0.85 || this.cap() < this.policy.foodTarget) && this.count('store') < 3) wants.push({ kind: 'store', why: 'needStore' });
     for (const w of wants) {
       const c = COST[w.kind];
       if ((c.wood ?? 0) > this.res.wood || (c.stone ?? 0) > this.res.stone) continue;
@@ -256,9 +294,9 @@ export class Sim {
     }
     return null;
   }
-  save(): SaveData { return { v: 2, seed: this.seed, simTime: this.time, name: this.name, res: this.res, residents: this.residents, buildings: this.buildings, nextB: this.nextB }; }
+  save(): SaveData { return { v: 2, seed: this.seed, simTime: this.time, name: this.name, res: this.res, residents: this.residents, buildings: this.buildings, nextB: this.nextB, influence: this.influence, policy: this.policy, cd: this.cd, festival: this.festival }; }
   load(d: SaveData) {
-    this.res = d.res; this.residents = d.residents; this.buildings = d.buildings; this.nextB = d.nextB; this.time = d.simTime;
+    this.res = d.res; this.residents = d.residents; this.buildings = d.buildings; this.nextB = d.nextB; this.time = d.simTime; if (d.influence !== undefined) this.influence = d.influence; if (d.policy) this.policy = d.policy; if (d.cd) this.cd = d.cd; this.festival = d.festival ?? 0;
     this.rng = makeRng(this.seed ^ Math.floor(this.time * 10));
     for (const r of this.residents) { r.px = r.x; r.pz = r.z; }
   }
