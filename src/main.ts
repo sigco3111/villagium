@@ -61,7 +61,7 @@ function syncBuildings() {
       m.position.set(b.x, terrain.heightAt(b.x, b.z), b.z); m.rotation.y = b.ry;
       village.add(m); bmesh.set(b.id, m);
     }
-    const p = b.progress >= 1 ? 1 : 0.12 + 0.88 * b.progress;
+    const p = b.progress >= 1 ? 1 : 0.34 + 0.66 * b.progress;
     if (m.scale.y !== p) m.scale.y = p;
   }
 }

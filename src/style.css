@@ -28,7 +28,7 @@ button[aria-pressed="true"] { border-color: var(--brass); color: var(--brass); }
 #panel .why { margin-top: 6px; color: var(--ink); line-height: 1.4; }
 #toast { position: fixed; left: 50%; top: 52px; transform: translateX(-50%); font-size: 12px; background: var(--panel); border: 1px solid var(--brass); padding: 6px 10px; opacity: 0; transition: opacity .3s; pointer-events: none; white-space: nowrap; }
 #toast.on { opacity: 1; }
-@media (max-width: 420px) { #resbar { top: 52px; } #panel { top: 98px; } #toast { top: 92px; } }
+@media (max-width: 520px) { #resbar { top: 62px; } #toast { top: 102px; } #panel { top: 140px; width: 190px; } #topbtns button { padding: 8px 10px; } }
 
 #btn-iv { font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--brass); padding: 10px 14px; min-height: 40px; }
 #iv { position: fixed; right: 10px; bottom: 64px; width: min(300px, calc(100vw - 20px)); background: var(--panel); border: 1px solid var(--line); padding: 10px 12px; font-size: 12px; pointer-events: auto; max-height: 55vh; overflow-y: auto; }
