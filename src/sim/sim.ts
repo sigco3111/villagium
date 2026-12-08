@@ -38,7 +38,7 @@ const START_LAYOUT: { kind: BuildingKind; ang: number; r: number }[] = [
 export class Sim {
   seed: number; time = 0; residents: Resident[] = []; buildings: Bld[] = []; events: SimEvent[] = [];
   res: Res = { food: 70, wood: 70, stone: 30, tools: 10 };
-  influence = 60; policy: Policy = { focus: 'balanced', foodTarget: 120, rest: 30 }; cd = { a6: -99, a8: -99 }; festival = 0;
+  influence = 60; policy: Policy = { focus: 'balanced', foodTarget: 120, rest: 30 }; cd = { a6: -99, a8: -99 }; festival = 0; blight = 0; nextCrisis = 4 * DAY_SECONDS;
   rng: Rng; private acc = 0; name: string; private nextB = 1; private decideT = 0;
   constructor(public terrain: Terrain, seed: number, name: string) {
     this.seed = seed; this.rng = makeRng(seed ^ 0xa11ce); this.name = name;
@@ -105,6 +105,11 @@ export class Sim {
   private step() {
     this.time += TICK;
     for (const r of this.residents) if (!r.gone) this.stepResident(r);
+    if (this.time >= this.nextCrisis) {
+      this.nextCrisis = this.time + this.rng.range(5, 8) * DAY_SECONDS;
+      this.blight = 2 * DAY_SECONDS; this.res.food *= 0.6; this.log('blight');
+    }
+    if (this.blight > 0) this.blight -= TICK;
     if (this.festival > 0) { this.festival -= TICK; for (const r of this.alive) r.mood = Math.min(100, r.mood + 0.5 * TICK); }
     // influence regenerates with mood and prosperity (8/day at neutral)
     const mult = 0.5 + (this.avgMood / 100) * 0.9 + (this.res.food > 80 ? 0.15 : 0);
@@ -156,7 +161,7 @@ export class Sim {
   private doWork(r: Resident) {
     const q = TICK * (this.res.tools > 0 ? 1.15 : 0.9) * (1 - (this.policy.rest - 30) * 0.006);
     switch (r.act) {
-      case 'farm': this.res.food += 0.3 * q; break;
+      case 'farm': this.res.food += 0.3 * q * (this.blight > 0 ? 0.35 : 1); break;
       case 'forage': this.res.food += 0.07 * q; break;
       case 'wood': this.res.wood += 0.22 * q; break;
       case 'stone': this.res.stone += 0.14 * q; break;
