@@ -216,6 +216,12 @@ canvas.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; }
 canvas.addEventListener('pointerup', (e) => {
   if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6 || inSample) { down = null; return; }
   down = null;
+  if (markMode) {
+    ptr.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(ptr, camera);
+    const hit = new THREE.Vector3(); const pl = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.9);
+    if (ray.ray.intersectPlane(pl, hit) && sim.addMark(markMode, hit.x, hit.z)) { markMode = null; renderIv(true); }
+    return;
+  }
   ptr.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
   ray.setFromCamera(ptr, camera);
   let best = -1, bd = 1e9;
@@ -236,17 +242,24 @@ function renderPanel() {
     bar(d.needs.hunger, r.hunger, true) + bar(d.needs.energy, r.energy) + bar(d.needs.mood, r.mood) +
     `<div class="why">${d.acts[r.act]} · ${d.why[r.why]}</div>`;
 }
-let ivOpen = qs.has('iv'), ivSig = '';
+let ivOpen = qs.has('iv'), ivSig = '', markMode: 'home' | 'work' | 'rest' | null = null;
+const markMeshes: THREE.Mesh[] = [];
+const MARK_COL = { home: 0x7ab36a, work: 0xc8a050, rest: 0x6a9ac8 };
+function syncMarks() {
+  while (markMeshes.length < sim.marks.length) { const m = new THREE.Mesh(new THREE.RingGeometry(3.4, 4, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.8, depthWrite: false })); scene.add(m); markMeshes.push(m); }
+  markMeshes.forEach((m, i) => { const k = sim.marks[i]; m.visible = !!k && !inSample; if (k) { m.position.set(k.x, terrain.heightAt(k.x, k.z) + 0.15, k.z); (m.material as THREE.MeshBasicMaterial).color.setHex(MARK_COL[k.kind]); } });
+}
 function renderIv(force = false) {
   const el = $('iv'), d = t(lang).iv;
   $('btn-iv').textContent = d.open;
   el.hidden = !ivOpen || inSample;
   if (el.hidden) return;
   const pol = sim.policy, a6 = sim.cooldownLeft('a6'), a8 = sim.cooldownLeft('a8');
-  const sig = [lang, Object.values(sim.auto).join(''), sim.raid.stage, sim.policy.alert, sim.policy.protect, sim.policy.evac, sim.damaged, sim.fear, Math.floor(sim.res.wood / 10), Math.floor(sim.influence), pol.focus, pol.foodTarget, pol.rest, Math.ceil(a6 * 10), Math.ceil(a8 * 10)].join();
+  const sig = [lang, markMode, sim.marks.length, Object.values(sim.auto).join(''), sim.raid.stage, sim.policy.alert, sim.policy.protect, sim.policy.evac, sim.damaged, sim.fear, Math.floor(sim.res.wood / 10), Math.floor(sim.influence), pol.focus, pol.foodTarget, pol.rest, Math.ceil(a6 * 10), Math.ceil(a8 * 10)].join();
   if (!force && sig === ivSig) return; ivSig = sig;
   const cd = (v: number) => (v > 0 ? ` · ${d.cd} ${v.toFixed(1)}` : '');
   el.innerHTML = `<div class="inf"><span>${d.influence}</span><i><u style="width:${sim.influence / INF_CAP * 100}%"></u></i><b>${Math.floor(sim.influence)}</b></div>
+  <h4>${d.a2}</h4><div class="row">${(['home', 'work', 'rest'] as const).map((k) => `<button data-mk="${k}" aria-pressed="${markMode === k}">${d.marks[k]}</button>`).join('')}<button data-mk="clear">${d.marks.clear}</button></div>${markMode ? `<div class="hint">${d.a2hint}</div>` : ''}
   <h4>${d.a1}</h4><div class="row">${(['balanced', 'food', 'wood', 'stone'] as Focus[]).map((f) => `<button data-f="${f}" aria-pressed="${pol.focus === f}">${d.focus[f]}</button>`).join('')}</div>
   <h4>${d.a3}</h4><div class="stp"><button class="act" style="width:auto" data-ft="-20">-</button><b>${pol.foodTarget}</b><button class="act" style="width:auto" data-ft="20">+</button></div>
   <h4>${d.a4}</h4><div class="stp"><button class="act" style="width:auto" data-rs="-10">-</button><b>${pol.rest}</b><button class="act" style="width:auto" data-rs="10">+</button></div>
@@ -261,6 +274,7 @@ function renderIv(force = false) {
   el.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.onclick = () => {
     const ds = b.dataset;
     if (ds.f) sim.setFocus(ds.f as Focus); if (ds.ft) sim.setFoodTarget(pol.foodTarget + Number(ds.ft)); if (ds.rs) sim.setRest(pol.rest + Number(ds.rs));
+    if (ds.mk) { if (ds.mk === 'clear') { sim.clearMarks(); markMode = null; } else markMode = markMode === ds.mk ? null : (ds.mk as 'home'); }
     if (ds.au) sim.auto[ds.au as 'a6'] = !sim.auto[ds.au as 'a6']; if (ds.al) sim.setAlert(Number(ds.al) as 0 | 1 | 2); if (ds.pr) sim.protectPlace(ds.pr === 'none' ? null : (ds.pr as 'store')); if (ds.a === '4') sim.evacuate(); if (ds.a === 'd8') sim.recover();
     if (ds.a === '6') sim.relief(); if (ds.a === '8') sim.holdFestival();
     renderIv(true);
@@ -330,7 +344,7 @@ function frame() {
   }
   fx.update(dt * Math.max(speed, 0.3));
   endWF();
-  syncBuildings();
+  syncBuildings(); syncMarks();
   if (wf && Math.floor(elapsed * 2) !== propTick) { propTick = Math.floor(elapsed * 2); addBuildingProps(); }
   propGroup.visible = !inSample;
   village.visible = !inSample;

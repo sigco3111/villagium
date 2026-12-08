@@ -21,10 +21,13 @@ export type Policy = { focus: Focus; foodTarget: number; rest: number; alert: 0 
 export type Raider = { id: number; x: number; z: number; px: number; pz: number; hp: number; heading: number; moving: number; target: number; dw?: number; state: 'in' | 'flee'; tx: number; tz: number };
 export type Raid = { stage: 'none' | 'warn' | 'attack'; t: number; raiders: Raider[]; size: number };
 export type Auto = { a6: boolean; a8: boolean; d1: boolean; d8: boolean; d4: boolean };
+export type MarkKind = 'home' | 'work' | 'rest';
+export type Mark = { kind: MarkKind; x: number; z: number };
+export const A2_COST = 5;
 export const D2_COST = 25, D4_COST = 15, D8_COST = 25;
 export const INF_CAP = 100;
 export const A6_COST = 40, A8_COST = 20, A6_CD = 3, A8_CD = 2;
-export type SaveData = { v: 2; seed: number; simTime: number; name: string; res: Res; residents: Resident[]; buildings: Bld[]; nextB: number; influence?: number; policy?: Policy; cd?: { a6: number; a8: number }; auto?: Auto; festival?: number; raidNext?: number; damaged?: number; fear?: number };
+export type SaveData = { v: 2; seed: number; simTime: number; name: string; res: Res; residents: Resident[]; buildings: Bld[]; nextB: number; influence?: number; policy?: Policy; cd?: { a6: number; a8: number }; marks?: Mark[]; auto?: Auto; festival?: number; raidNext?: number; damaged?: number; fear?: number };
 export type SimEvent = { t: number; key: string; kind?: BuildingKind };
 
 export const CAP: Record<BuildingKind, number> = { house: 2, farm: 3, store: 2, smithy: 2, well: 4, tower: 1 };
@@ -44,6 +47,7 @@ export class Sim {
   res: Res = { food: 70, wood: 70, stone: 30, tools: 10 };
   influence = 60; policy: Policy = { focus: 'balanced', foodTarget: 120, rest: 30, alert: 1, evac: false, protect: null };
   auto: Auto = { a6: false, a8: false, d1: false, d8: false, d4: false }; private autoT = 0;
+  marks: Mark[] = [];
   raid: Raid = { stage: 'none', t: 0, raiders: [], size: 0 }; nextRaid = 6 * DAY_SECONDS; damaged = 0; fear = 0; nextRid = 1; cd = { a6: -99, a8: -99 }; festival = 0; blight = 0; nextCrisis = 4 * DAY_SECONDS;
   rng: Rng; private acc = 0; name: string; private nextB = 1; private decideT = 0;
   constructor(public terrain: Terrain, seed: number, name: string) {
@@ -180,6 +184,12 @@ export class Sim {
     if (a.d1) this.policy.alert = this.raid.stage !== 'none' || this.fear > 0 || this.damaged > 0 ? 2 : (this.time > this.nextRaid - 1.5 * DAY_SECONDS ? 1 : 0);
     if (a.d4 && this.raid.stage === 'attack' && al.filter((r) => r.hp !== undefined && r.hp < 50).length >= 2) this.evacuate();
   }
+  /** A2: paint a mood on a spot. Residents decide what to build there. Max 3 marks; the oldest fades. */
+  addMark(kind: MarkKind, x: number, z: number): boolean {
+    if (Math.hypot(x, z) > VILLAGE_R + 2 || this.influence < A2_COST) return false;
+    this.influence -= A2_COST; this.marks.push({ kind, x, z }); if (this.marks.length > 3) this.marks.shift(); this.log('marked'); return true;
+  }
+  clearMarks() { this.marks = []; }
   houses() { return this.buildings.filter((b) => b.kind === 'house' && b.progress >= 1); }
   count(kind: BuildingKind, builtOnly = true) { return this.buildings.filter((b) => b.kind === kind && (!builtOnly || b.progress >= 1)).length; }
   cap(): number { return 80 + this.count('store') * 120; }
@@ -236,7 +246,7 @@ export class Sim {
     // mood drifts to a target that reflects needs
     let target = 72 - Math.max(0, r.hunger - 50) * 0.7 - Math.max(0, 55 - r.energy) * 0.35 - (r.home === 0 ? 12 : 0);
     if (r.act === 'chat' || r.act === 'play') target += 8;
-    target += (this.policy.rest - 30) * 0.12 + (this.festival > 0 ? 10 : 0);
+    target += (this.marks.some((m) => m.kind === 'rest' && Math.hypot(r.x - m.x, r.z - m.z) < 8) ? 4 : 0) + (this.marks.some((m) => m.kind === 'home' && Math.hypot(r.x - m.x, r.z - m.z) < 8) ? 2 : 0) + (this.policy.rest - 30) * 0.12 + (this.festival > 0 ? 10 : 0);
     r.mood += (target - r.mood) * 0.01 * TICK * 10 * 0.1;
     r.discontent = r.mood < 38 ? Math.min(100, r.discontent + 0.5 * TICK) : Math.max(0, r.discontent - 0.3 * TICK);
     if (r.discontent >= 100) { r.gone = true; this.release(r); this.log('left'); this.assignHomes(); return; }
@@ -329,8 +339,9 @@ export class Sim {
     }
     // social
     if (r.mood < 55) {
-      const w = this.bld(1)!;
-      opts.push({ s: ((100 - r.mood) / 100) * 0.7 + noise(), run: () => { const [x, z] = this.spot(w, 1.5); this.go(r, 'chat', 'lowmood', x, z, 12, w.id); } });
+      const rm = this.marks.find((m) => m.kind === 'rest');
+      const w = this.bld(1)!; void rm;
+      opts.push({ s: ((100 - r.mood) / 100) * 0.7 + noise(), run: () => { const [x, z] = rm ? [rm.x + this.rng.range(-2, 2), rm.z + this.rng.range(-2, 2)] as [number, number] : this.spot(w, 1.5); this.go(r, 'chat', 'lowmood', x, z, 12, w.id); } });
     }
     // work by role (daytime)
     if (day) {
@@ -412,7 +423,10 @@ export class Sim {
   private findSite(kind: BuildingKind): [number, number] | null {
     for (let i = 0; i < 60; i++) {
       const a = this.rng.range(0, 6.28), rad = this.rng.range(6.5, VILLAGE_R - 1);
-      const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
+      let x = Math.cos(a) * rad, z = Math.sin(a) * rad;
+      const want: MarkKind = kind === 'house' ? 'home' : 'work';
+      const mk = this.marks.filter((m) => m.kind === want);
+      if (mk.length && i < 45) { const m = mk[this.rng.int(0, mk.length - 1)]; x = m.x + this.rng.range(-5, 5); z = m.z + this.rng.range(-5, 5); if (!this.terrain.isLand(x, z)) continue; }
       if (Math.abs(this.terrain.heightAt(x, z) - 0.9) > 0.5) continue;
       const gap = kind === 'farm' ? 5 : 4.4;
       if (this.buildings.some((b) => Math.hypot(b.x - x, b.z - z) < gap)) continue;
@@ -420,9 +434,9 @@ export class Sim {
     }
     return null;
   }
-  save(): SaveData { return { v: 2, seed: this.seed, simTime: this.time, name: this.name, res: this.res, residents: this.residents, buildings: this.buildings, nextB: this.nextB, influence: this.influence, policy: this.policy, cd: this.cd, auto: this.auto, festival: this.festival, raidNext: this.nextRaid, damaged: this.damaged, fear: this.fear }; }
+  save(): SaveData { return { v: 2, seed: this.seed, simTime: this.time, name: this.name, res: this.res, residents: this.residents, buildings: this.buildings, nextB: this.nextB, influence: this.influence, policy: this.policy, cd: this.cd, marks: this.marks, auto: this.auto, festival: this.festival, raidNext: this.nextRaid, damaged: this.damaged, fear: this.fear }; }
   load(d: SaveData) {
-    this.res = d.res; this.residents = d.residents; this.buildings = d.buildings; this.nextB = d.nextB; this.time = d.simTime; if (d.influence !== undefined) this.influence = d.influence; if (d.policy) this.policy = d.policy; if (d.cd) this.cd = d.cd; this.festival = d.festival ?? 0; if (d.auto) this.auto = d.auto; if (d.raidNext) this.nextRaid = d.raidNext; this.damaged = d.damaged ?? 0; this.fear = d.fear ?? 0; this.policy = Object.assign({ alert: 1, evac: false, protect: null }, this.policy) as Policy;
+    this.res = d.res; this.residents = d.residents; this.buildings = d.buildings; this.nextB = d.nextB; this.time = d.simTime; if (d.influence !== undefined) this.influence = d.influence; if (d.policy) this.policy = d.policy; if (d.cd) this.cd = d.cd; this.festival = d.festival ?? 0; if (d.auto) this.auto = d.auto; this.marks = d.marks ?? []; if (d.raidNext) this.nextRaid = d.raidNext; this.damaged = d.damaged ?? 0; this.fear = d.fear ?? 0; this.policy = Object.assign({ alert: 1, evac: false, protect: null }, this.policy) as Policy;
     this.rng = makeRng(this.seed ^ Math.floor(this.time * 10));
     for (const r of this.residents) { r.px = r.x; r.pz = r.z; }
   }
