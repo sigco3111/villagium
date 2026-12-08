@@ -6,6 +6,9 @@ import { Sky } from './gfx/sky';
 import { ROLES, rollLook } from './gfx/people';
 import { WPerson as Person } from './gfx/wperson';
 import { initWFPeople, beginWF, endWF } from './gfx/wfpeople';
+import { detailMaterial } from './gfx/detail';
+import { sharedMat } from './gfx/bake';
+import { Fx } from './gfx/fx';
 import { loadWF } from './gfx/wf';
 import { FOOTPRINT, KINDS, makeBuilding } from './gfx/buildings';
 import { Sim, SaveData, DAY_SECONDS, Bld, Focus, INF_CAP } from './sim/sim';
@@ -58,6 +61,7 @@ function syncBuildings() {
   }
 }
 syncBuildings();
+if (qs.has('fest')) sim.festival = 60;
 if (qs.has('raid')) { sim.raid.stage = 'warn'; sim.raid.t = 1; sim.raid.size = 4; }
 
 // residents
@@ -73,6 +77,7 @@ for (const r of sim.residents) {
 // ---- showcase (look sample) ----
 const showcase = new THREE.Group();
 showcase.position.set(400, 0, 0);
+const catalogMat = detailMaterial(sharedMat);
 scene.add(showcase);
 {
   const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x86b35e, roughness: 0.95 }));
@@ -86,6 +91,7 @@ scene.add(showcase);
     void half;
     b.position.set((i - 2.5) * 8.4, 0, -10);
     showcase.add(b);
+    const c = makeBuilding(k, makeRng(777 + i)); c.material = catalogMat; c.position.set((i - 2.5) * 8.4, 0, -22); showcase.add(c);
   });
 }
 const lineup: Person[] = [];
@@ -101,6 +107,7 @@ const lineup: Person[] = [];
   }
 }
 
+const fx = new Fx(scene);
 const raiderP = new Map<number, Person>();
 function syncRaiders(alpha: number, elapsed: number, dt: number) {
   const live = new Set<number>();
@@ -314,7 +321,14 @@ function frame() {
   beginWF();
   const visibleSet = inSample ? lineup : persons;
   visibleSet.forEach((p, i) => { if (!inSample && sim.residents[i].gone) return; p.draw(elapsed); });
-  if (!inSample) syncRaiders(alpha, elapsed, dt);
+  if (!inSample) {
+    syncRaiders(alpha, elapsed, dt);
+    // burning buildings while damage is unrepaired; sparks over the plaza during a festival
+    if (sim.damaged > 0 && speed > 0) { const bs = sim.buildings.filter((b) => b.progress >= 1 && b.kind !== 'well'); const b = bs[Math.floor(elapsed * 7) % Math.max(1, bs.length)]; if (b && Math.floor(elapsed * 7) % 3 === 0 && sim.raid.stage !== 'none') fx.emit(b.x, terrain.heightAt(b.x, b.z) + 1.5, b.z, 'fire'); }
+    if (sim.festival > 0 && speed > 0 && Math.random() < 0.6) fx.emit(0, 0, 0, 'spark');
+    for (const rd of sim.raid.raiders) if (rd.dw !== undefined && rd.dw > 0 && Math.random() < 0.5) fx.emit(rd.x, terrain.heightAt(rd.x, rd.z) + 1, rd.z, 'fire');
+  }
+  fx.update(dt * Math.max(speed, 0.3));
   endWF();
   syncBuildings();
   if (wf && Math.floor(elapsed * 2) !== propTick) { propTick = Math.floor(elapsed * 2); addBuildingProps(); }
