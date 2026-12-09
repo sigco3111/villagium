@@ -317,37 +317,31 @@ function syncMarks() {
   while (markMeshes.length < sim.marks.length) { const m = new THREE.Mesh(new THREE.RingGeometry(3.4, 4, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.8, depthWrite: false })); scene.add(m); markMeshes.push(m); }
   markMeshes.forEach((m, i) => { const k = sim.marks[i]; m.visible = !!k && !inSample; if (k) { m.position.set(k.x, terrain.heightAt(k.x, k.z) + 0.15, k.z); (m.material as THREE.MeshBasicMaterial).color.setHex(MARK_COL[k.kind]); } });
 }
+const IVT = {
+  ko: { title: '마을 운영 (간접 조정)', note: '직접 명령은 없고, 방향만 정하면 주민이 알아서 움직입니다. 가운데(50)가 기본값.', jobs: '직업 배분', res: '자원 배분', bld: '건물 비율', farm: '농사', gather: '채집·벌목', guard: '경비', food: '식량', wood: '목재', stone: '석재', house: '주거', prod: '생산', defense: '방어', leisure: '여가', presets: '위기 프리셋', calm: '평시', defp: '방어 우선', rec: '복구 우선', deleg: '자동 운영(위임)', delegOn: '켜짐: 마을이 상황에 맞춰 슬라이더를 스스로 조정', delegOff: '꺼짐: 직접 조정' },
+  en: { title: 'Village direction (indirect)', note: 'No direct orders. Set a direction and residents act on their own. Middle (50) is the default.', jobs: 'Jobs', res: 'Resources', bld: 'Building mix', farm: 'Farming', gather: 'Gathering', guard: 'Guard', food: 'Food', wood: 'Wood', stone: 'Stone', house: 'Housing', prod: 'Production', defense: 'Defense', leisure: 'Leisure', presets: 'Crisis presets', calm: 'Calm', defp: 'Defense first', rec: 'Recovery first', deleg: 'Auto operation (delegate)', delegOn: 'On: the village tunes the sliders itself', delegOff: 'Off: manual' },
+} as const;
 function renderIv(force = false) {
-  const el = $('iv'), d = t(lang).iv;
+  const el = $('iv'), d = t(lang).iv, T = IVT[lang];
   $('btn-iv').textContent = d.open;
   el.hidden = !ivOpen || inSample; document.body.classList.toggle('iv-open', ivOpen && !inSample);
   if (el.hidden) return;
-  const pol = sim.policy, a6 = sim.cooldownLeft('a6'), a8 = sim.cooldownLeft('a8');
-  const sig = [lang, ivTab, markMode, sim.marks.length, Object.values(sim.auto).join(''), sim.raid.stage, sim.policy.alert, sim.policy.protect, sim.policy.evac, sim.damaged, sim.fear, Math.floor(sim.res.wood / 10), Math.floor(sim.influence), pol.focus, pol.foodTarget, pol.rest, Math.ceil(a6 * 10), Math.ceil(a8 * 10)].join();
-  if (!force && sig === ivSig) return; ivSig = sig;
-  const cd = (v: number) => (v > 0 ? ` · ${d.cd} ${v.toFixed(1)}` : '');
-  el.innerHTML = `<div class="inf"><span>${d.influence}</span><i><u style="width:${sim.influence / INF_CAP * 100}%"></u></i><b>${Math.floor(sim.influence)}</b></div>
-  <div class="row tabs">${(['peace', 'def', 'auto'] as const).map((k) => `<button data-tab="${k}" aria-pressed="${ivTab === k}">${TABN[lang][k]}</button>`).join('')}</div>
-  ${ivTab === 'peace' ? `  <h4>${d.a2}</h4><div class="row">${(['home', 'work', 'rest'] as const).map((k) => `<button data-mk="${k}" aria-pressed="${markMode === k}">${d.marks[k]}</button>`).join('')}<button data-mk="clear">${d.marks.clear}</button></div>${markMode ? `<div class="hint">${d.a2hint}</div>` : ''}
-  <h4>${d.a1}</h4><div class="row">${(['balanced', 'food', 'wood', 'stone'] as Focus[]).map((f) => `<button data-f="${f}" aria-pressed="${pol.focus === f}">${d.focus[f]}</button>`).join('')}</div>
-  <h4>${d.a3}</h4><div class="stp"><button class="act" style="width:auto" data-ft="-20">-</button><b>${pol.foodTarget}</b><button class="act" style="width:auto" data-ft="20">+</button></div>
-  <h4>${d.a4}</h4><div class="stp"><button class="act" style="width:auto" data-rs="-10">-</button><b>${pol.rest}</b><button class="act" style="width:auto" data-rs="10">+</button></div>
-  <button class="act" data-a="6" ${a6 > 0 || sim.influence < 40 ? 'disabled' : ''}>${d.a6} (40)${cd(a6)}<small>${d.a6d}</small></button>
-  <button class="act" data-a="8" ${a8 > 0 || sim.influence < 20 ? 'disabled' : ''}>${d.a8} (20)${cd(a8)}<small>${d.a8d}</small></button>` : ''}
-  ${ivTab === 'def' ? `  <h4>${d.d1}</h4><div class="row">${[0, 1, 2].map((a) => `<button data-al="${a}" aria-pressed="${pol.alert === a}">${d.alert[a]}</button>`).join('')}</div>
-  <h4>${d.d2}</h4><div class="row">${(['none', 'store', 'farm', 'house', 'tower'] as const).map((k) => `<button data-pr="${k}" aria-pressed="${(pol.protect ?? 'none') === k}">${d.protect[k]}</button>`).join('')}</div>
-  <button class="act" data-a="4" ${sim.raid.stage === 'none' || pol.evac || sim.influence < 15 ? 'disabled' : ''}>${d.d4}<small>${d.d4d}</small></button>
-  <button class="act" data-a="d8" ${(sim.damaged <= 0 && sim.fear <= 0) || sim.influence < 25 || sim.res.wood < 30 ? 'disabled' : ''}>${d.d8}<small>${d.d8d}</small></button>` : ''}
-  ${ivTab === 'auto' ? `  <h4>${d.auto}</h4><div class="row">${(['a6', 'a8', 'd1', 'd8', 'd4'] as const).map((k) => `<button data-au="${k}" aria-pressed="${sim.auto[k]}">${k.toUpperCase()}</button>`).join('')}</div>
-  <div class="hint">${d.autoNote}</div>` : ''}
-  <div class="hint">${d.hint}</div>`;
+  const pol = sim.policy;
+  const sig = [lang, pol.delegate, ...Object.values(pol.jobs), ...Object.values(pol.res), ...Object.values(pol.build)].join();
+  if (!force && sig === ivSig) return;
+  if (!force && el.contains(document.activeElement) && document.activeElement instanceof HTMLInputElement && !pol.delegate) return; // never rebuild under the user's finger
+  ivSig = sig;
+  const grp = (title: string, g: 'jobs' | 'res' | 'build', keys: readonly string[]) => `<h4>${title}</h4>` + keys.map((k) => `<label class="sl"><span>${(T as Record<string, string>)[k]}</span><input type="range" min="0" max="100" step="5" value="${(pol[g] as Record<string, number>)[k]}" data-g="${g}" data-k="${k}" ${pol.delegate ? 'disabled' : ''}><b>${(pol[g] as Record<string, number>)[k]}</b></label>`).join('');
+  el.innerHTML = `<h3>${T.title}</h3><div class="hint">${T.note}</div>
+  <button class="act" data-dg="1" aria-pressed="${pol.delegate}">${T.deleg}<small>${pol.delegate ? T.delegOn : T.delegOff}</small></button>
+  ${grp(T.jobs, 'jobs', ['farm', 'gather', 'guard'])}${grp(T.res, 'res', ['food', 'wood', 'stone'])}${grp(T.bld, 'build', ['house', 'prod', 'defense', 'leisure'])}
+  <h4>${T.presets}</h4><div class="row"><button data-pre="calm">${T.calm}</button><button data-pre="defense">${T.defp}</button><button data-pre="recover">${T.rec}</button></div>`;
+  el.querySelectorAll<HTMLInputElement>('input[type=range]').forEach((inp) => {
+    inp.oninput = () => { (pol[inp.dataset.g as 'jobs'] as Record<string, number>)[inp.dataset.k!] = Number(inp.value); (inp.nextElementSibling as HTMLElement).textContent = inp.value; };
+  });
   el.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.onclick = () => {
-    const ds = b.dataset;
-    if (ds.f) sim.setFocus(ds.f as Focus); if (ds.ft) sim.setFoodTarget(pol.foodTarget + Number(ds.ft)); if (ds.rs) sim.setRest(pol.rest + Number(ds.rs));
-    if (ds.tab) ivTab = ds.tab as 'peace';
-    if (ds.mk) { if (ds.mk === 'clear') { sim.clearMarks(); markMode = null; } else markMode = markMode === ds.mk ? null : (ds.mk as 'home'); }
-    if (ds.au) sim.auto[ds.au as 'a6'] = !sim.auto[ds.au as 'a6']; if (ds.al) sim.setAlert(Number(ds.al) as 0 | 1 | 2); if (ds.pr) sim.protectPlace(ds.pr === 'none' ? null : (ds.pr as 'store')); if (ds.a === '4') sim.evacuate(); if (ds.a === 'd8') sim.recover();
-    if (ds.a === '6') sim.relief(); if (ds.a === '8') sim.holdFestival();
+    if (b.dataset.dg) sim.setDelegate(!pol.delegate);
+    if (b.dataset.pre) sim.applyPreset(b.dataset.pre as 'calm');
     renderIv(true);
   });
 }

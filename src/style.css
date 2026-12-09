@@ -81,3 +81,10 @@ body.raid-atk #vig { opacity: .7; animation: vp .9s ease-in-out infinite; }
 #panel a { color: var(--brass); cursor: pointer; text-decoration: underline dotted; } #panel { width: 220px; max-height: 50vh; overflow-y: auto; } #panel .bar { grid-template-columns: 64px 1fr; }
 @media (max-width: 520px) { #dash { bottom: 62px; max-height: 40vh; } body.dash-open #panel { display: none; } }
 @media (max-width: 520px) { #bottom { gap: 4px; } #speed button { min-width: 34px; padding: 8px 6px; } .bbtn { padding: 10px 8px; min-width: 38px; } #btn-iv { padding: 10px 8px; } }
+/* indirect direction sliders */
+.sl { display: grid; grid-template-columns: 62px 1fr 26px; align-items: center; gap: 8px; margin: 5px 0; color: var(--ink2); } .sl b { color: var(--ink); font-variant-numeric: tabular-nums; text-align: right; font-size: 11px; }
+.sl input[type=range] { -webkit-appearance: none; appearance: none; height: 22px; background: transparent; touch-action: pan-y; margin: 0; width: 100%; }
+.sl input[type=range]::-webkit-slider-runnable-track { height: 5px; background: rgba(255,255,255,.16); }
+.sl input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 18px; margin-top: -7px; background: var(--brass); border: 0; }
+.sl input[type=range]::-moz-range-track { height: 5px; background: rgba(255,255,255,.16); } .sl input[type=range]::-moz-range-thumb { width: 14px; height: 18px; border-radius: 0; background: var(--brass); border: 0; }
+.sl input:disabled { opacity: .45; }

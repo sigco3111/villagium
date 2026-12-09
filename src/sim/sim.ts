@@ -28,7 +28,16 @@ export type Resident = {
   act: Act; why: Why; since?: number; gone?: boolean; visitUntil?: number; node?: number; hp?: number; target: number; left: number; arrived: boolean; home: number;
 };
 export type Focus = 'balanced' | 'food' | 'wood' | 'stone';
-export type Policy = { focus: Focus; foodTarget: number; rest: number; alert: 0 | 1 | 2; evac: boolean; protect: BuildingKind | null };
+export type Mix3 = { a: number; b: number; c: number };
+export type Policy = { focus: Focus; foodTarget: number; rest: number; alert: 0 | 1 | 2; evac: boolean; protect: BuildingKind | null;
+  /** indirect sliders, 0-100, 50 = current behaviour */
+  jobs: { farm: number; gather: number; guard: number }; res: { food: number; wood: number; stone: number }; build: { house: number; prod: number; defense: number; leisure: number }; delegate: boolean };
+export const DEFAULT_POLICY = (): Policy => ({ focus: 'balanced', foodTarget: 120, rest: 30, alert: 1, evac: false, protect: null, jobs: { farm: 50, gather: 50, guard: 50 }, res: { food: 50, wood: 50, stone: 50 }, build: { house: 50, prod: 50, defense: 50, leisure: 50 }, delegate: false });
+export const PRESETS: Record<string, Pick<Policy, 'jobs' | 'res' | 'build'>> = {
+  calm: { jobs: { farm: 50, gather: 50, guard: 50 }, res: { food: 50, wood: 50, stone: 50 }, build: { house: 50, prod: 50, defense: 50, leisure: 50 } },
+  defense: { jobs: { farm: 45, gather: 40, guard: 85 }, res: { food: 50, wood: 55, stone: 75 }, build: { house: 45, prod: 40, defense: 85, leisure: 30 } },
+  recover: { jobs: { farm: 60, gather: 70, guard: 40 }, res: { food: 65, wood: 75, stone: 50 }, build: { house: 60, prod: 60, defense: 40, leisure: 30 } },
+};
 export type Raider = { id: number; x: number; z: number; px: number; pz: number; hp: number; heading: number; moving: number; target: number; dw?: number; state: 'in' | 'flee'; tx: number; tz: number };
 export type Raid = { stage: 'none' | 'warn' | 'attack'; t: number; raiders: Raider[]; size: number };
 export type Auto = { a6: boolean; a8: boolean; d1: boolean; d8: boolean; d4: boolean };
@@ -62,7 +71,7 @@ export class Sim {
   chron: Chron[] = []; private cflags = new Set<string>();
   seed: number; time = 0; residents: Resident[] = []; buildings: Bld[] = []; events: SimEvent[] = [];
   res: Res = { food: 45, wood: 55, stone: 18, tools: 4 };
-  influence = 60; policy: Policy = { focus: 'balanced', foodTarget: 120, rest: 30, alert: 1, evac: false, protect: null };
+  influence = 60; policy: Policy = DEFAULT_POLICY();
   auto: Auto = { a6: false, a8: false, d1: false, d8: false, d4: false }; private autoT = 0;
   marks: Mark[] = [];
   raid: Raid = { stage: 'none', t: 0, raiders: [], size: 0 }; nextRaid = 9 * DAY_SECONDS; damaged = 0; fear = 0; nextRid = 1; nextMigrant = 1 * DAY_SECONDS; cd = { a6: -99, a8: -99 }; festival = 0; blight = 0; nextCrisis = 4 * DAY_SECONDS; tierMax = 0; nextVisit = 4 * DAY_SECONDS;
@@ -253,7 +262,24 @@ export class Sim {
     }
   }
   /** Optional delegation: the player turns each item on; everything is off by default. */
+  /** delegated operation: rule-based slider tuning (no outside AI). Returns to calm values when nothing is wrong. */
+  private delegateTick() {
+    const p = this.policy, al = this.alive; if (!p.delegate) return;
+    const tgt = this.raid.stage !== 'none' || this.fear > 1 ? PRESETS.defense : (this.damaged > 0 ? PRESETS.recover : PRESETS.calm);
+    const j = JSON.parse(JSON.stringify(tgt)) as Pick<Policy, 'jobs' | 'res' | 'build'>;
+    if (this.res.food < 45) { j.res.food = Math.max(j.res.food, 75); j.jobs.farm = Math.max(j.jobs.farm, 75); }
+    if (this.res.wood < 35) j.res.wood = Math.max(j.res.wood, 75);
+    if (this.res.stone < 15) j.res.stone = Math.max(j.res.stone, 70);
+    if (this.buildings.filter((b) => b.kind === 'house').length * CAP.house < al.length + 1) j.build.house = Math.max(j.build.house, 80);
+    const mv = (a: number, b: number) => a + Math.sign(b - a) * Math.min(Math.abs(b - a), 5);
+    for (const k of Object.keys(j.jobs) as (keyof Policy['jobs'])[]) p.jobs[k] = mv(p.jobs[k], j.jobs[k]);
+    for (const k of Object.keys(j.res) as (keyof Policy['res'])[]) p.res[k] = mv(p.res[k], j.res[k]);
+    for (const k of Object.keys(j.build) as (keyof Policy['build'])[]) p.build[k] = mv(p.build[k], j.build[k]);
+  }
+  setDelegate(v: boolean) { this.policy.delegate = v; for (const k of Object.keys(this.auto) as (keyof Auto)[]) this.auto[k] = v; }
+  applyPreset(name: keyof typeof PRESETS) { const pr = PRESETS[name]; Object.assign(this.policy, JSON.parse(JSON.stringify(pr))); this.policy.delegate = false; if (name === 'defense') this.policy.alert = 2; else if (name === 'calm') this.policy.alert = 1; }
   private autoAct() {
+    this.delegateTick();
     const a = this.auto, al = this.alive;
     if (a.a6 && al.length && (al.filter((r) => r.discontent > 40 || r.hunger > 75).length >= Math.ceil(al.length / 3))) this.relief();
     if (a.a8 && this.avgMood < 55 && this.raid.stage === 'none') this.holdFestival();
@@ -467,25 +493,25 @@ export class Sim {
     }
     // work by role (daytime)
     if (day) {
-      const w = 0.75 + noise();
+      const w = 0.75 + noise(); const jb = this.policy.jobs;
       const site = this.buildings.find((b) => b.progress < 1 && b.users.length < 3);
       const farm = this.buildings.find((b) => b.kind === 'farm' && b.progress >= 1 && b.users.length < CAP.farm);
       const lowFood = this.res.food < 40, lowWood = this.res.wood < 40;
       switch (r.role) {
         case 'farmer':
-          if (farm) opts.push({ s: w + (lowFood ? 0.3 : 0), run: () => { const [x, z] = this.spot(farm, 1.2); this.go(r, 'farm', lowFood ? 'shortage' : 'job', x, z, 20, farm.id); } });
+          if (farm) opts.push({ s: w * (0.5 + jb.farm / 100) + (lowFood ? 0.3 : 0), run: () => { const [x, z] = this.spot(farm, 1.2); this.go(r, 'farm', lowFood ? 'shortage' : 'job', x, z, 20, farm.id); } });
           else opts.push({ s: w * 0.7, run: () => { this.goGather(r, 'forage', 'job', 15); } });
           break;
         case 'builder':
           if (site) opts.push({ s: w + 0.4, run: () => { const [x, z] = this.spot(site, 1.6); this.go(r, 'build', 'site', x, z, 25, site.id); } });
-          else if (lowWood || this.res.stone <= 20) opts.push({ s: w, run: () => { this.goGather(r, this.pickGather(), 'shortage', 18); } });
-          else opts.push({ s: w * 0.9, run: () => { this.goGather(r, this.pickGather(), 'job', 18); } });
+          else if (lowWood || this.res.stone <= 20) opts.push({ s: w * (0.5 + jb.gather / 100), run: () => { this.goGather(r, this.pickGather(), 'shortage', 18); } });
+          else opts.push({ s: w * 0.9 * (0.5 + jb.gather / 100), run: () => { this.goGather(r, this.pickGather(), 'job', 18); } });
           break;
         case 'merchant': {
           const st = store; if (st) opts.push({ s: w, run: () => { const [x, z] = this.spot(st, 1.2); this.go(r, 'trade', 'job', x, z, 20, st.id); } });
           break;
         }
-        case 'guard': opts.push({ s: w * 0.8, run: () => { const a = this.rng.range(0, 6.28), rad = VILLAGE_R - 1; this.go(r, 'patrol', 'job', Math.cos(a) * rad, Math.sin(a) * rad, 14); } }); break;
+        case 'guard': opts.push({ s: w * 0.8 * (0.5 + jb.guard / 100), run: () => { const a = this.rng.range(0, 6.28), rad = VILLAGE_R - 1; this.go(r, 'patrol', 'job', Math.cos(a) * rad, Math.sin(a) * rad, 14); } }); break;
         case 'child': opts.push({ s: w * 0.9, run: () => { const [x, z] = this.spot(this.bld(1), 3); this.go(r, 'play', 'job', x, z, 14, 1); } }); break;
         case 'elder': { const wb = this.bld(1)!; opts.push({ s: w * 0.8, run: () => { const [x, z] = this.spot(wb, 1.5); this.go(r, 'chat', 'job', x, z, 18, wb.id); } }); break; }
         default: {
@@ -502,7 +528,8 @@ export class Sim {
 
   private pickGather(): Act {
     const f = this.policy.focus;
-    const w = { wood: f === 'wood' ? 3 : f === 'balanced' ? 2 : 1, stone: f === 'stone' ? 3 : f === 'balanced' ? 1.2 : 1, forage: f === 'food' ? 3 : 0.4 };
+    const rs = this.policy.res; void f;
+    const w = { wood: 2 * (0.4 + rs.wood / 83), stone: 1.2 * (0.4 + rs.stone / 83), forage: 0.4 * (0.4 + rs.food / 83) * (rs.food > 50 ? 1 + (rs.food - 50) / 12 : 1) };
     if (this.res.wood < this.res.stone * 0.7) w.wood *= 2;
     if (this.forestFrac < 0.5) w.wood *= Math.max(0.15, this.forestFrac * 2); // spare a thinning forest so it can regrow
     if (this.res.wood > 160) w.wood *= 0.4;
@@ -529,20 +556,20 @@ export class Sim {
     const surplus = this.res.wood > 250 && this.res.stone > 150;
     if (open.length >= (surplus ? 2 : 1)) return; // one site at a time (a second, luxury-only site when stock piles up)
     const luxuryOnly = open.length > 0;
-    const pop = this.alive.length;
+    const pop = this.alive.length; const bp = this.policy.build; const hb = Math.max(-1, Math.round((bp.house - 50) / 25)); // -2..+2 homes ahead
     const wants: { kind: BuildingKind; why: string }[] = [];
-    if (this.buildings.filter((b) => b.kind === 'house').length * CAP.house < pop + (this.avgMood > 55 && this.res.food > 30 ? 2 : 0)) wants.push({ kind: 'house', why: 'needHouse' });
+    if (this.buildings.filter((b) => b.kind === 'house').length * CAP.house < pop + hb + (this.avgMood > 55 && this.res.food > 30 ? 2 : 0)) wants.push({ kind: 'house', why: 'needHouse' });
     const farmers = this.alive.filter((r) => r.role === 'farmer' || r.role === 'villager').length;
     if (this.count('farm') * CAP.farm < farmers && this.res.food < Math.max(60, this.policy.foodTarget * 0.6)) wants.push({ kind: 'farm', why: 'needFood' });
     if ((this.res.food > this.cap() * 0.85 || this.cap() < this.policy.foodTarget) && this.count('store') < 3 && (pop >= 7 || this.res.food > this.cap() * 0.85)) wants.push({ kind: 'store', why: 'needStore' });
     const t = this.tier;
     if (t >= 1 && this.count('well') < 1 + (t >= 2 ? 1 : 0) + (t >= 3 ? 1 : 0)) wants.push({ kind: 'well', why: 'grow' });
-    if (t >= 2 && this.count('smithy') < t - 0) wants.push({ kind: 'smithy', why: 'grow' });
-    if (t >= 1 && this.count('tower') < t + 1) wants.push({ kind: 'tower', why: 'grow' });
+    if (t >= 2 && this.count('smithy') < t + Math.round((bp.prod - 50) / 60)) wants.push({ kind: 'smithy', why: 'grow' });
+    if (t >= 1 && this.count('tower') < t + 1 + Math.round((bp.defense - 50) / 30)) wants.push({ kind: 'tower', why: 'grow' });
     // surplus sinks: only when stock piles up, after the essentials
     const essential = (!luxuryOnly && wants.length > 0) || this.buildings.filter((b) => b.kind === 'house').length * CAP.house < pop + 3; // keep housing ahead of luxuries
-    if (!essential && t >= 2 && this.count('market', false) < 1 && this.res.wood > 70) wants.push({ kind: 'market', why: 'grow' });
-    if (!essential && t >= 2 && this.count('tavern', false) < (t >= 3 ? 2 : 1) && this.res.wood > 90) wants.push({ kind: 'tavern', why: 'grow' });
+    if (!essential && t >= 2 && this.count('market', false) < 1 && this.res.wood > 70 + (50 - bp.leisure)) wants.push({ kind: 'market', why: 'grow' });
+    if (!essential && t >= 2 && this.count('tavern', false) < (t >= 3 ? 2 : 1) && this.res.wood > 90 + (50 - bp.leisure)) wants.push({ kind: 'tavern', why: 'grow' });
     if (!essential && t >= 3 && this.count('chapel', false) < 1 && this.res.stone > 90) wants.push({ kind: 'chapel', why: 'grow' });
     if (luxuryOnly) wants.splice(0, wants.length, ...wants.filter((w) => w.kind === 'market' || w.kind === 'tavern' || w.kind === 'chapel'));
     for (const w of wants) {
@@ -573,7 +600,7 @@ export class Sim {
   }
   save(): SaveData { return { v: 2, seed: this.seed, simTime: this.time, name: this.name, res: this.res, residents: this.residents, buildings: this.buildings, nextB: this.nextB, influence: this.influence, policy: this.policy, cd: this.cd, marks: this.marks, auto: this.auto, festival: this.festival, raidNext: this.nextRaid, damaged: this.damaged, fear: this.fear, tierMax: this.tierMax, chron: this.chron, cf: [...this.cflags], nextVisit: this.nextVisit, eco: this.eco.map((n) => n.v), ecoX: this.eco.map((n) => (n.ex ? 1 : 0)) }; }
   load(d: SaveData) {
-    this.res = d.res; this.residents = d.residents; this.buildings = d.buildings; this.nextB = d.nextB; this.time = d.simTime; if (d.influence !== undefined) this.influence = d.influence; if (d.policy) this.policy = d.policy; if (d.cd) this.cd = d.cd; this.festival = d.festival ?? 0; if (d.auto) this.auto = d.auto; this.marks = d.marks ?? []; if (d.raidNext) this.nextRaid = d.raidNext; this.damaged = d.damaged ?? 0; this.fear = d.fear ?? 0; this.tierMax = d.tierMax ?? 0; if (d.eco && d.eco.length === this.eco.length) { this.eco.forEach((n, i) => { n.v = d.eco![i]; n.ex = !!d.ecoX?.[i]; n.by = -1; n.take = 0; this.ecoShow(n, true); }); } for (const r of this.residents) r.node = undefined; if (d.chron) { this.chron = d.chron; this.cflags = new Set(d.cf ?? []); } this.nextVisit = d.nextVisit ?? this.time + 4 * DAY_SECONDS; this.policy = Object.assign({ alert: 1, evac: false, protect: null }, this.policy) as Policy;
+    this.res = d.res; this.residents = d.residents; this.buildings = d.buildings; this.nextB = d.nextB; this.time = d.simTime; if (d.influence !== undefined) this.influence = d.influence; if (d.policy) this.policy = { ...DEFAULT_POLICY(), ...d.policy }; if (d.cd) this.cd = d.cd; this.festival = d.festival ?? 0; if (d.auto) this.auto = d.auto; this.marks = d.marks ?? []; if (d.raidNext) this.nextRaid = d.raidNext; this.damaged = d.damaged ?? 0; this.fear = d.fear ?? 0; this.tierMax = d.tierMax ?? 0; if (d.eco && d.eco.length === this.eco.length) { this.eco.forEach((n, i) => { n.v = d.eco![i]; n.ex = !!d.ecoX?.[i]; n.by = -1; n.take = 0; this.ecoShow(n, true); }); } for (const r of this.residents) r.node = undefined; if (d.chron) { this.chron = d.chron; this.cflags = new Set(d.cf ?? []); } this.nextVisit = d.nextVisit ?? this.time + 4 * DAY_SECONDS; this.policy = Object.assign({ alert: 1, evac: false, protect: null }, this.policy) as Policy;
     this.rng = makeRng(this.seed ^ Math.floor(this.time * 10)); this.moodBoost = this.boost();
     for (const r of this.residents) { r.px = r.x; r.pz = r.z; }
   }
