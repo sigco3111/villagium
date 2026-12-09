@@ -123,20 +123,30 @@ function syncRoads() {
   for (const b of sim.buildings) { if (b.progress >= 1 && b.id !== 1 && Math.hypot(b.x, b.z) >= 3 && !roads.has(b.id)) { missing = true; break; } }
   if (!missing) return;
   for (const m of roads.values()) village.remove(m); roads.clear(); lampPos.length = 0;
-  const net = new Set<string>(); const claimed: [number, number][] = [];
-  const claim = (pts: [number, number][]) => { for (const p of pts) for (let oz = -1; oz <= 1; oz++) for (let ox = -1; ox <= 1; ox++) { net.add(Math.round(p[0] + ox + 22) + ',' + Math.round(p[1] + oz + 22)); claimed.push([Math.round(p[0] + ox), Math.round(p[1] + oz)]); } };
+  // one connected road graph: every new road ends exactly ON the existing network (a point on a segment, or the well), so roads join as T-junctions
+  const segs: [number, number, number, number][] = [];
+  const nearestOn = (x: number, z: number) => {
+    const out: { x: number; z: number; d: number }[] = [{ x: 0, z: 0, d: Math.hypot(x, z) }];
+    for (const s of segs) { const dx = s[2] - s[0], dz = s[3] - s[1], l2 = dx * dx + dz * dz || 1; const f = Math.max(0, Math.min(1, ((x - s[0]) * dx + (z - s[1]) * dz) / l2)); const px = s[0] + dx * f, pz = s[1] + dz * f; out.push({ x: px, z: pz, d: Math.hypot(x - px, z - pz) }); }
+    return out.sort((p, q) => p.d - q.d);
+  };
+  // does the straight line a->b pass through another building?
+  const blocked = (ax: number, az: number, bx: number, bz: number, self: number) => {
+    const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
+    for (const o of sim.buildings) { if (o.id === self || o.kind === 'well') continue; const f = Math.max(0, Math.min(1, ((o.x - ax) * dx + (o.z - az) * dz) / l2)); if (Math.hypot(o.x - (ax + dx * f), o.z - (az + dz * f)) < 2.1) return true; }
+    return false;
+  };
   for (const b of [...sim.buildings].sort((a, c) => a.id - c.id)) {
     if (b.progress < 1 || b.id === 1 || roads.has(b.id)) continue;
     const L = Math.hypot(b.x, b.z); if (L < 3) continue;
-    // goal: the nearest cell of the road net built so far (or the well for the first road), so new roads branch off the nearest existing road instead of all converging on the centre
-    let gx0 = 0, gz0 = 0, gd = 1e9;
-    for (const c of claimed) { const d = (c[0] - b.x) * (c[0] - b.x) + (c[1] - b.z) * (c[1] - b.z); if (d < gd) { gd = d; gx0 = c[0]; gz0 = c[1]; } }
-    const gl = Math.hypot(gx0 - b.x, gz0 - b.z) || 1, ux = (gx0 - b.x) / gl, uz = (gz0 - b.z) / gl, ex = b.x + ux * 1.9, ez = b.z + uz * 1.9;
-    const pts: [number, number][] = [];
-    const rp = sim.roadPath(ex, ez, (gx, gz) => net.has(gx + ',' + gz), gx0, gz0);
-    if (rp) { for (let i = rp.length - 1; i >= 0; i--) pts.push(rp[i]); pts.push([ex, ez]); }
-    else { const N0 = Math.max(4, Math.round(gl / 1.2)); for (let i = 0; i <= N0; i++) { const f = i / N0, wob = Math.sin(f * 6 + b.id) * 0.25 * Math.sin(f * Math.PI); pts.push([gx0 + (ex - gx0) * f - uz * wob, gz0 + (ez - gz0) * f + ux * wob]); } }
-    claim(pts);
+    const cands = nearestOn(b.x, b.z).slice(0, 8);
+    let P = cands[0];
+    for (const c of cands) { const gl0 = Math.hypot(c.x - b.x, c.z - b.z) || 1, ex0 = b.x + (c.x - b.x) / gl0 * 1.9, ez0 = b.z + (c.z - b.z) / gl0 * 1.9; if (!blocked(ex0, ez0, c.x, c.z, b.id)) { P = c; break; } }
+    const gl = Math.hypot(P.x - b.x, P.z - b.z) || 1, ux = (P.x - b.x) / gl, uz = (P.z - b.z) / gl, ex = b.x + ux * 1.9, ez = b.z + uz * 1.9;
+    const bm = bmesh.get(b.id); if (bm) bm.rotation.y = Math.atan2(ux, uz); // the door faces the road
+    const pts: [number, number][] = []; const len = Math.max(0.5, Math.hypot(P.x - ex, P.z - ez)), N0 = Math.max(3, Math.round(len / 1.1));
+    for (let i = 0; i <= N0; i++) { const f = i / N0, wob = Math.sin(f * 5 + b.id) * 0.22 * Math.sin(f * Math.PI); pts.push([ex + (P.x - ex) * f - uz * wob, ez + (P.z - ez) * f + ux * wob]); }
+    for (let i = 1; i < pts.length; i++) segs.push([pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]]);
     const M = pts.length, pos: number[] = [], idx: number[] = [];
     for (let i = 0; i < M; i++) {
       const p = pts[i], q = pts[Math.min(M - 1, i + 1)], o = pts[Math.max(0, i - 1)];
