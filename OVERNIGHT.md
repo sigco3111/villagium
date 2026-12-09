@@ -1,0 +1,2 @@
+# Overnight log (12/9 22:10 -> 12/10 07:00, user-delegated)
+S1 late-game sinks. Why: user said the game is boring because wood/stone/food sit at the 490 cap. Added village works (up to 8, cost wood 150+35n / stone 100+30n, every 4 days from day 25, +3 pop cap and +0.5 mood each) and a harvest feast (food 90, festival mood lift, every 8 days when food >85% cap). Soak 100 days x 6 seeds: stocks now dip and recover instead of pinning at cap.
