@@ -584,19 +584,42 @@ export class Sim {
     }
   }
   private findSite(kind: BuildingKind): [number, number] | null {
+    // organic placement: no fixed template. Candidates are sampled broadly,
+    // then scored (flatness, attraction to existing buildings, kind habits).
+    // The village grows outward from the well as building count rises.
+    const lux = kind === 'market' || kind === 'tavern' || kind === 'chapel';
+    const n = this.buildings.length;
+    const rMax = Math.max(VILLAGE_R - 1, Math.min(VILLAGE_R + 1, 10 + 2.2 * Math.sqrt(Math.max(1, n))));
+    const well = this.buildings.find((b) => b.kind === 'well');
+    let best: [number, number] | null = null, bestS = -1e9;
     for (let i = 0; i < 60; i++) {
-      const lux = kind === 'market' || kind === 'tavern' || kind === 'chapel';
-      const a = this.rng.range(0, 6.28), rad = lux ? this.rng.range(VILLAGE_R - 6, VILLAGE_R + 3) : this.rng.range(6.5, VILLAGE_R - 1);
+      const a = this.rng.range(0, 6.28), rad = lux ? this.rng.range(VILLAGE_R - 6, VILLAGE_R + 3) : this.rng.range(6.5, rMax);
       let x = Math.cos(a) * rad, z = Math.sin(a) * rad;
       const want: MarkKind = kind === 'house' ? 'home' : 'work';
       const mk = this.marks.filter((m) => m.kind === want);
       if (mk.length && i < 45) { const m = mk[this.rng.int(0, mk.length - 1)]; x = m.x + this.rng.range(-5, 5); z = m.z + this.rng.range(-5, 5); if (!this.terrain.isLand(x, z)) continue; }
-      if (Math.abs(this.terrain.heightAt(x, z) - 0.9) > 0.5) continue;
+      const dh = Math.abs(this.terrain.heightAt(x, z) - 0.9);
+      if (dh > 0.5) continue;
       const gap = kind === 'farm' ? 5 : 4.4;
-      if (this.buildings.some((b) => Math.hypot(b.x - x, b.z - z) < gap)) continue;
-      return [x, z];
+      let blocked = false, nearS = 0, sameS = 0, crowd = 0;
+      for (const b of this.buildings) {
+        const d = Math.hypot(b.x - x, b.z - z);
+        if (d < gap) { blocked = true; break; }
+        nearS += Math.exp(-d / 7);
+        if (b.kind === kind) sameS += Math.exp(-d / 9);
+        if (d < 6.5) crowd += (6.5 - d) / 6.5;
+      }
+      if (blocked) continue;
+      const r0 = Math.hypot(x, z);
+      let s = (1 - dh / 0.5) + this.rng.range(0, 0.6);
+      s += nearS * (kind === 'farm' ? 0.3 : 0.7) + sameS * (kind === 'farm' ? 0.9 : 0.3) - crowd * 1.3;
+      if (kind === 'tower') s += (r0 / VILLAGE_R) * 1.2;
+      if (kind === 'well') s += (1 - Math.min(1, r0 / VILLAGE_R)) * 0.8;
+      if (kind === 'farm') s += Math.min(1, r0 / VILLAGE_R) * 0.5;
+      if (kind === 'house' && well) s += Math.exp(-Math.hypot(well.x - x, well.z - z) / 10) * 0.7;
+      if (s > bestS) { bestS = s; best = [x, z]; }
     }
-    return null;
+    return best;
   }
   save(): SaveData { return { v: 2, seed: this.seed, simTime: this.time, name: this.name, res: this.res, residents: this.residents, buildings: this.buildings, nextB: this.nextB, influence: this.influence, policy: this.policy, cd: this.cd, marks: this.marks, auto: this.auto, festival: this.festival, raidNext: this.nextRaid, damaged: this.damaged, fear: this.fear, tierMax: this.tierMax, chron: this.chron, cf: [...this.cflags], nextVisit: this.nextVisit, eco: this.eco.map((n) => n.v), ecoX: this.eco.map((n) => (n.ex ? 1 : 0)) }; }
   load(d: SaveData) {
