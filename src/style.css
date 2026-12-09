@@ -90,3 +90,4 @@ body.raid-atk #vig { opacity: .7; animation: vp .9s ease-in-out infinite; }
 .sl input:disabled { opacity: .45; }
 
 @media (min-width: 900px) { body.dash-open #chron { left: 360px; } }
+#btn-dash.on, #btn-chr.on, #btn-iv.on { background: var(--brass); color: #14181c; border-color: var(--brass); font-weight: 600; }

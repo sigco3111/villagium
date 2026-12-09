@@ -418,9 +418,14 @@ function sampleHist() {
   const h = Math.floor(sim.time / (DAY_SECONDS / 24)); if (h === lastHistH) return; lastHistH = h;
   hist.push({ day: sim.gameDay, pop: sim.alive.filter((r) => r.visitUntil === undefined).length, food: sim.res.food, wood: sim.res.wood, stone: sim.res.stone, mood: sim.avgMood }); if (hist.length > 240) hist.shift();
 }
+// Set a toggle button's label only when it changed (rewriting it every tick swallowed clicks) and mark its open state.
+function setBtn(id: string, html: string, open: boolean) {
+  const b = $(id); if (b.dataset.h !== html) { b.dataset.h = html; b.innerHTML = html; }
+  b.classList.toggle('on', open); b.setAttribute('aria-pressed', open ? 'true' : 'false');
+}
 function renderDash(force = false) {
   const el = $('dash'); el.hidden = !dashOpen || inSample; document.body.classList.toggle('dash-open', dashOpen && !inSample);
-  $('btn-dash').innerHTML = `<span class="ic">📊</span><span class="bt">${lang === 'ko' ? '현황' : 'Overview'}</span>`;
+  setBtn('btn-dash', `<span class="ic">📊</span><span class="bt">${lang === 'ko' ? '현황' : 'Overview'}</span>`, dashOpen && !inSample);
   if (el.hidden) { dashSig = ''; return; }
   const sig = lang + hist.length + Math.floor(sim.time / 4); if (!force && sig === dashSig) return; dashSig = sig;
   el.innerHTML = dashHTML(sim, lang, hist); drawChart(el.querySelector('canvas') as HTMLCanvasElement, hist);
@@ -442,7 +447,7 @@ const IVT = {
 } as const;
 function renderIv(force = false) {
   const el = $('iv'), d = t(lang).iv, T = IVT[lang];
-  $('btn-iv').textContent = d.open;
+  setBtn('btn-iv', d.open, ivOpen && !inSample);
   el.hidden = !ivOpen || inSample; document.body.classList.toggle('iv-open', ivOpen && !inSample);
   if (el.hidden) return;
   const pol = sim.policy;
@@ -493,7 +498,7 @@ function chronLine(c: { d: number; k: string; a?: number; b?: number }): string 
 }
 function renderChron(force = false) {
   const el = $('chron'), d = t(lang);
-  $('btn-chr').innerHTML = `<span class="ic">☰</span><span class="bt">${d.chronBtn}</span>`;
+  setBtn('btn-chr', `<span class="ic">☰</span><span class="bt">${d.chronBtn}</span>`, chronOpen && !inSample);
   el.hidden = !chronOpen || inSample; if (el.hidden) { chronSig = ''; return; }
   const sig = lang + sim.chron.length + (sim.chron[sim.chron.length - 1]?.k ?? ''); if (!force && sig === chronSig) return; chronSig = sig;
   const rows = sim.chron.slice().reverse().map((c) => `<div class="ce"><b>${c.d}${lang === 'ko' ? '일' : 'd'}</b><span>${chronLine(c)}</span></div>`).join('');
