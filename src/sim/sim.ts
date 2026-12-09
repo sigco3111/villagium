@@ -652,6 +652,7 @@ export class Sim {
     if (this.buildings.filter((b) => b.kind === 'house').length * CAP.house < pop + hb + (this.avgMood > 55 && this.res.food > 30 ? 2 : 0)) wants.push({ kind: 'house', why: 'needHouse' });
     const farmers = this.alive.filter((r) => r.role === 'farmer' || r.role === 'villager').length;
     if (this.count('farm') * CAP.farm < farmers && this.res.food < Math.max(60, this.policy.foodTarget * 0.6)) wants.push({ kind: 'farm', why: 'needFood' });
+    else if (pop >= 40 && this.count('farm', false) < Math.ceil(pop / 15)) wants.push({ kind: 'farm', why: 'needFood' }); // a big village needs farms ahead of the winter dip
     if ((this.res.food > this.cap() * 0.85 || this.cap() < this.policy.foodTarget) && this.count('store') < 3 && (pop >= 7 || this.res.food > this.cap() * 0.85)) wants.push({ kind: 'store', why: 'needStore' });
     const t = this.tier;
     if (t >= 1 && this.count('well') < 1 + (t >= 2 ? 1 : 0) + (t >= 3 ? 1 : 0)) wants.push({ kind: 'well', why: 'grow' });
