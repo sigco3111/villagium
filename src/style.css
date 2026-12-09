@@ -51,7 +51,7 @@ button[aria-pressed="true"] { border-color: var(--brass); color: var(--brass); }
 #chron h3 { margin: 0 0 4px; font-size: 13px; font-weight: 600; }
 #chron .ce { display: grid; grid-template-columns: 36px 1fr; gap: 6px; padding: 3px 0; border-top: 1px solid var(--line); }
 #chron .ce b { color: var(--brass); font-weight: 600; }
-body.iv-open #chron { display: none; }
+@media (max-width: 899px) { body.iv-open #chron { display: none; } }
 .bbtn .ic { display: none; }
 @media (max-width: 520px) { .bbtn .bt { display: none; } .bbtn .ic { display: inline; } .bbtn { padding: 10px 11px; } #chron { bottom: 62px; max-height: 36vh; } }
 
@@ -88,3 +88,5 @@ body.raid-atk #vig { opacity: .7; animation: vp .9s ease-in-out infinite; }
 .sl input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 18px; margin-top: -7px; background: var(--brass); border: 0; }
 .sl input[type=range]::-moz-range-track { height: 5px; background: rgba(255,255,255,.16); } .sl input[type=range]::-moz-range-thumb { width: 14px; height: 18px; border-radius: 0; background: var(--brass); border: 0; }
 .sl input:disabled { opacity: .45; }
+
+@media (min-width: 900px) { body.dash-open #chron { left: 360px; } }

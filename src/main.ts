@@ -425,7 +425,8 @@ function renderDash(force = false) {
   const sig = lang + hist.length + Math.floor(sim.time / 4); if (!force && sig === dashSig) return; dashSig = sig;
   el.innerHTML = dashHTML(sim, lang, hist); drawChart(el.querySelector('canvas') as HTMLCanvasElement, hist);
 }
-$('btn-dash').onclick = () => { dashOpen = !dashOpen; if (dashOpen) { chronOpen = false; ivOpen = false; renderIv(true); renderChron(true); } renderDash(true); };
+const wide = () => window.matchMedia('(min-width: 900px)').matches; // PC: status and chronicle panels can both be open
+$('btn-dash').onclick = () => { dashOpen = !dashOpen; if (dashOpen) { if (!wide()) { chronOpen = false; ivOpen = false; } renderIv(true); renderChron(true); } renderDash(true); };
 let ivTab: 'peace' | 'def' | 'auto' = 'peace';
 const TABN = { ko: { peace: '평시', def: '방어', auto: '자동' }, en: { peace: 'Calm', def: 'Defense', auto: 'Auto' } } as Record<string, Record<string, string>>;
 let ivOpen = qs.has('iv'), ivSig = '', markMode: 'home' | 'work' | 'rest' | null = null;
@@ -483,7 +484,7 @@ function applyQuality(q: Quality) {
 }
 $('btn-q').onclick = () => { applyQuality(quality === 'high' ? 'low' : 'high'); };
 applyQuality(quality);
-$('btn-iv').onclick = () => { ivOpen = !ivOpen; if (ivOpen) { chronOpen = false; dashOpen = false; renderDash(true); } renderChron(true); renderIv(true); };
+$('btn-iv').onclick = () => { ivOpen = !ivOpen; if (ivOpen && !wide()) { chronOpen = false; dashOpen = false; renderDash(true); } renderChron(true); renderIv(true); };
 let chronOpen = qs.has('chron'), chronSig = '';
 function chronLine(c: { d: number; k: string; a?: number; b?: number }): string {
   const d = t(lang), tpl = (d.chron as Record<string, string>)[c.k.startsWith('built_') ? 'built' : c.k] ?? c.k;
@@ -498,7 +499,7 @@ function renderChron(force = false) {
   const rows = sim.chron.slice().reverse().map((c) => `<div class="ce"><b>${c.d}${lang === 'ko' ? '일' : 'd'}</b><span>${chronLine(c)}</span></div>`).join('');
   el.innerHTML = `<h3>${d.chronTitle}</h3>${rows || `<div class="sub">${d.chronEmpty}</div>`}`;
 }
-$('btn-chr').onclick = () => { chronOpen = !chronOpen; if (chronOpen) { ivOpen = false; dashOpen = false; renderDash(true); renderIv(true); } renderChron(true); };
+$('btn-chr').onclick = () => { chronOpen = !chronOpen; if (chronOpen) { if (!wide()) { ivOpen = false; dashOpen = false; } renderDash(true); renderIv(true); } renderChron(true); };
 let lastEv = 0, toastT = 0;
 function updateHud() {
   const d = t(lang), rs = sim.res;
