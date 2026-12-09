@@ -431,6 +431,8 @@ export class Sim {
         const cw = 150 + 35 * this.works, cs = 100 + 30 * this.works;
         if (this.res.wood >= cw + 60 && this.res.stone >= cs + 40) { this.res.wood -= cw; this.res.stone -= cs; this.works++; this.nextWork = this.time + 4 * DAY_SECONDS; this.log('works'); }
       }
+      // after the last works: periodic upkeep keeps full stockpiles flowing (wood and stone are spent, spirits lift)
+      if (this.works >= 8 && this.time >= this.nextWork && this.res.wood >= this.cap() * 0.9 && this.res.stone >= this.cap() * 0.85) { this.res.wood -= 260; this.res.stone -= 220; this.nextWork = this.time + 6 * DAY_SECONDS; this.festival = Math.max(this.festival, 30); this.log('upkeep'); }
       if (this.time >= this.nextFeast && this.res.food > this.cap() * 0.85 && this.festival <= 0) { this.res.food -= 90; this.festival = 40; this.nextFeast = this.time + 8 * DAY_SECONDS; this.log('feast'); }
     }
     if (this.festival > 0) { this.festival -= TICK; for (const r of this.alive) r.mood = Math.min(100, r.mood + 0.5 * TICK); }
