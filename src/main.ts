@@ -13,6 +13,7 @@ import { Fx } from './gfx/fx';
 import { loadWF } from './gfx/wf';
 import { FOOTPRINT, KINDS, makeBuilding } from './gfx/buildings';
 import { Sim, SaveData, DAY_SECONDS, Bld, Focus, INF_CAP } from './sim/sim';
+import { dashHTML, drawChart, buildingHTML, residentExtra, Hist } from './dash';
 import { Lang, NAMES, ROLE_LABEL, t } from './i18n';
 
 const qs0 = new URLSearchParams(location.search);
@@ -105,7 +106,7 @@ if (qs.has('warp')) { for (let i = 0; i < Number(qs.get('warp')) * 10; i++) sim.
 // residents
 initWFPeople(scene, 80);
 const persons: Person[] = [];
-let selected = qs.has('sel') ? Number(qs.get('sel')) : -1;
+let selected = qs.has('sel') ? Number(qs.get('sel')) : -1; let selB = qs.has('selb') ? Number(qs.get('selb')) : -1;
 const prng = makeRng(seed ^ 0x9e0b);
 for (const r of sim.residents) {
   const p = new Person(rollLook(prng, r.role));
@@ -272,18 +273,41 @@ canvas.addEventListener('pointerup', (e) => {
     const v = new THREE.Vector3();
     persons.forEach((p, i) => { if (sim.residents[i].gone) return; v.copy(p.root.position); v.y += 1; v.project(camera); const dx = (v.x - ptr.x) * innerWidth / 2, dy = (v.y - ptr.y) * innerHeight / 2; const d = Math.hypot(dx, dy); if (d < 34 && d < bd) { bd = d; best = i; } });
   }
-  selected = best; renderPanel();
+  let bb = -1;
+  if (best < 0) { let bd2 = 1e9; bmesh.forEach((m, id) => { const sg = siteOf.get(id); const o = m.visible ? m : sg; if (!o) return; const hit = ray.intersectObject(o, true)[0]; if (hit && hit.distance < bd2) { bd2 = hit.distance; bb = id; } }); }
+  selected = best; selB = bb; renderPanel();
 });
 function bar(label: string, v: number, invert = false) { const pct = Math.round(invert ? 100 - v : v); return `<div class="bar"><span>${label}</span><i><u style="width:${pct}%"></u></i></div>`; }
 function renderPanel() {
   const el = $('panel');
+  if (selB >= 0 && selected < 0 && !inSample) { const b = sim.bld(selB); if (b) { el.hidden = false; el.innerHTML = buildingHTML(sim, b, lang); ring.visible = false; panelHook(el); return; } selB = -1; }
   if (selected < 0 || inSample) { el.hidden = true; ring.visible = false; return; }
   const d = t(lang), r = sim.residents[selected];
   el.hidden = false;
   el.innerHTML = `<h3>${NAMES[lang][r.nameIdx]}</h3><div class="sub">${ROLE_LABEL[lang][r.role]}${r.home === 0 ? ' · ' + d.homeless : ''}</div><div class="sub">${(d as any).traits[(r.id * 5 + r.nameIdx) % 6]} · ${lang === 'ko' ? `${r.since ?? 1}${d.since}` : `${d.since} ${r.since ?? 1}`}</div>` +
     bar(d.needs.hunger, r.hunger, true) + bar(d.needs.energy, r.energy) + bar(d.needs.mood, r.mood) + bar(d.needs.disc + ' · ' + (d as any).stages[r.discontent < 15 ? 0 : r.discontent < 50 ? 1 : r.discontent < 80 ? 2 : 3], r.discontent) +
-    `<div class="why">${d.acts[r.act]} · ${d.why[r.why]}</div>`;
+    `<div class="why">${d.acts[r.act]} · ${d.why[r.why]}</div>` + residentExtra(sim, r, lang);
+  panelHook(el);
 }
+function panelHook(el: HTMLElement) {
+  el.querySelectorAll<HTMLElement>('a[data-res]').forEach((a) => a.onclick = () => { selected = Number(a.dataset.res); selB = -1; renderPanel(); });
+  el.querySelectorAll<HTMLElement>('a[data-bld]').forEach((a) => a.onclick = () => { selB = Number(a.dataset.bld); selected = -1; renderPanel(); });
+}
+// village dashboard + history (recorded per game hour during this session)
+const hist: Hist = []; let lastHistH = -1, dashOpen = qs.has('dash'), dashSig = '';
+function sampleHist() {
+  if (qs.has('fakehist') && hist.length < 60) for (let i = 0; i < 60; i++) hist.push({ day: 1, pop: 4 + i / 3, food: 40 + 50 * Math.sin(i / 8) + i, wood: 30 + i * 2, stone: 10 + i, mood: 60 });
+  const h = Math.floor(sim.time / (DAY_SECONDS / 24)); if (h === lastHistH) return; lastHistH = h;
+  hist.push({ day: sim.gameDay, pop: sim.alive.filter((r) => r.visitUntil === undefined).length, food: sim.res.food, wood: sim.res.wood, stone: sim.res.stone, mood: sim.avgMood }); if (hist.length > 240) hist.shift();
+}
+function renderDash(force = false) {
+  const el = $('dash'); el.hidden = !dashOpen || inSample; document.body.classList.toggle('dash-open', dashOpen && !inSample);
+  $('btn-dash').innerHTML = `<span class="ic">📊</span><span class="bt">${lang === 'ko' ? '현황' : 'Overview'}</span>`;
+  if (el.hidden) { dashSig = ''; return; }
+  const sig = lang + hist.length + Math.floor(sim.time / 4); if (!force && sig === dashSig) return; dashSig = sig;
+  el.innerHTML = dashHTML(sim, lang, hist); drawChart(el.querySelector('canvas') as HTMLCanvasElement, hist);
+}
+$('btn-dash').onclick = () => { dashOpen = !dashOpen; if (dashOpen) { chronOpen = false; ivOpen = false; renderIv(true); renderChron(true); } renderDash(true); };
 let ivTab: 'peace' | 'def' | 'auto' = 'peace';
 const TABN = { ko: { peace: '평시', def: '방어', auto: '자동' }, en: { peace: 'Calm', def: 'Defense', auto: 'Auto' } } as Record<string, Record<string, string>>;
 let ivOpen = qs.has('iv'), ivSig = '', markMode: 'home' | 'work' | 'rest' | null = null;
@@ -335,7 +359,7 @@ for (const [id, v] of [['rot-l', -1], ['rot-r', 1]] as const) { const b = $(id);
 const sndLabel = () => { const b = $('btn-snd'); b.innerHTML = `<span class="ic">${soundOn ? '🔊' : '🔇'}</span><span class="bt"> ${soundOn ? (lang === 'ko' ? '소리 켜짐' : 'Sound on') : (lang === 'ko' ? '소리 꺼짐' : 'Sound off')}</span>`; b.setAttribute('aria-pressed', String(soundOn)); b.setAttribute('aria-label', soundOn ? 'sound on' : 'sound off'); };
 $('btn-snd').onclick = () => { setSound(!soundOn); sndLabel(); };
 sndLabel();
-$('btn-iv').onclick = () => { ivOpen = !ivOpen; if (ivOpen) chronOpen = false; renderChron(true); renderIv(true); };
+$('btn-iv').onclick = () => { ivOpen = !ivOpen; if (ivOpen) { chronOpen = false; dashOpen = false; renderDash(true); } renderChron(true); renderIv(true); };
 let chronOpen = qs.has('chron'), chronSig = '';
 function chronLine(c: { d: number; k: string; a?: number; b?: number }): string {
   const d = t(lang), tpl = (d.chron as Record<string, string>)[c.k.startsWith('built_') ? 'built' : c.k] ?? c.k;
@@ -350,12 +374,12 @@ function renderChron(force = false) {
   const rows = sim.chron.slice().reverse().map((c) => `<div class="ce"><b>${c.d}${lang === 'ko' ? '일' : 'd'}</b><span>${chronLine(c)}</span></div>`).join('');
   el.innerHTML = `<h3>${d.chronTitle}</h3>${rows || `<div class="sub">${d.chronEmpty}</div>`}`;
 }
-$('btn-chr').onclick = () => { chronOpen = !chronOpen; if (chronOpen) { ivOpen = false; renderIv(true); } renderChron(true); };
+$('btn-chr').onclick = () => { chronOpen = !chronOpen; if (chronOpen) { ivOpen = false; dashOpen = false; renderDash(true); renderIv(true); } renderChron(true); };
 let lastEv = 0, toastT = 0;
 function updateHud() {
   const d = t(lang), rs = sim.res;
   $('resbar').innerHTML = (['food', 'wood', 'stone', 'tools'] as const).map((k) => `<span>${d.res[k]}<b>${Math.floor(rs[k])}</b></span>`).join('');
-  renderIv(); renderChron();
+  sampleHist(); renderIv(); renderChron(); renderDash();
   { const vn = sim.name + ' · ' + d.tiers[sim.tier]; if ($('vname').textContent !== vn) $('vname').textContent = vn; }
   { const R = sim.raid, al = $('alarm'); const msg = R.stage === 'warn' ? d.alarmWarn.replace('{n}', String(R.size)).replace('{s}', String(Math.max(0, Math.ceil(R.t)))) : R.stage === 'attack' ? d.alarmAttack.replace('{n}', String(R.raiders.length)) : '';
     if (al.textContent !== msg) al.textContent = msg; document.body.classList.toggle('raid-warn', R.stage === 'warn'); document.body.classList.toggle('raid-atk', R.stage === 'attack'); }
