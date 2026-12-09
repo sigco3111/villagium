@@ -136,6 +136,29 @@ function syncRoads() {
     for (const o of sim.buildings) { if (o.id === self || o.kind === 'well') continue; const f = Math.max(0, Math.min(1, ((o.x - ax) * dx + (o.z - az) * dz) / l2)); if (Math.hypot(o.x - (ax + dx * f), o.z - (az + dz * f)) < 2.1) return true; }
     return false;
   };
+  const roadMesh = (pts: [number, number][], key: number) => {
+    const M = pts.length, pos: number[] = [], idx: number[] = [];
+    for (let i = 0; i < M; i++) {
+      const p = pts[i], q = pts[Math.min(M - 1, i + 1)], o = pts[Math.max(0, i - 1)];
+      let dx = q[0] - o[0], dz = q[1] - o[1]; const dd = Math.hypot(dx, dz) || 1; dx /= dd; dz /= dd;
+      const hw = (key === 0 ? 0.75 : 0.5) * (0.8 + 0.2 * Math.sin((i / (M - 1)) * 9));
+      for (const sd of [-1, 1]) { const px = p[0] - dz * hw * sd, pz = p[1] + dx * hw * sd; pos.push(px, terrain.heightAt(px, pz) + 0.06, pz); }
+      if (i) { const a = (i - 1) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+    const m = new THREE.Mesh(g, roadMat); m.renderOrder = 1; village.add(m); roads.set(key, m);
+  };
+  // main road along the growth axis (key 0): straight, so side streets meet it at right angles
+  {
+    let pmax = 0, pmin = 0; for (const o of sim.buildings) { if (o.progress < 1) continue; const q = o.x * sim.axisX + o.z * sim.axisZ; if (q > pmax) pmax = q; if (q < pmin) pmin = q; }
+    const e1 = Math.min(VILLAGE_R + 6, pmax + 1.5), e0 = Math.max(-VILLAGE_R - 6, pmin - 1.5);
+    if (e1 - e0 > 8) {
+      const pts: [number, number][] = []; const N = Math.max(4, Math.round((e1 - e0) / 1.4));
+      for (let i = 0; i <= N; i++) { const q = e0 + (e1 - e0) * i / N; pts.push([sim.axisX * q, sim.axisZ * q]); }
+      for (let i = 1; i < pts.length; i++) segs.push([pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]]);
+      roadMesh(pts, 0);
+    }
+  }
   for (const b of [...sim.buildings].sort((a, c) => a.id - c.id)) {
     if (b.progress < 1 || b.id === 1 || roads.has(b.id)) continue;
     const L = Math.hypot(b.x, b.z); if (L < 3) continue;
@@ -147,16 +170,7 @@ function syncRoads() {
     const pts: [number, number][] = []; const len = Math.max(0.5, Math.hypot(P.x - ex, P.z - ez)), N0 = Math.max(3, Math.round(len / 1.1));
     for (let i = 0; i <= N0; i++) { const f = i / N0, wob = Math.sin(f * 5 + b.id) * 0.22 * Math.sin(f * Math.PI); pts.push([ex + (P.x - ex) * f - uz * wob, ez + (P.z - ez) * f + ux * wob]); }
     for (let i = 1; i < pts.length; i++) segs.push([pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]]);
-    const M = pts.length, pos: number[] = [], idx: number[] = [];
-    for (let i = 0; i < M; i++) {
-      const p = pts[i], q = pts[Math.min(M - 1, i + 1)], o = pts[Math.max(0, i - 1)];
-      let dx = q[0] - o[0], dz = q[1] - o[1]; const dd = Math.hypot(dx, dz) || 1; dx /= dd; dz /= dd;
-      const hw = 0.5 * (0.8 + 0.2 * Math.sin((i / (M - 1)) * 9));
-      for (const sd of [-1, 1]) { const px = p[0] - dz * hw * sd, pz = p[1] + dx * hw * sd; pos.push(px, terrain.heightAt(px, pz) + 0.06, pz); }
-      if (i) { const a = (i - 1) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
-    }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
-    const m = new THREE.Mesh(g, roadMat); m.renderOrder = 1; village.add(m); roads.set(b.id, m);
+    roadMesh(pts, b.id);
     if (b.kind === 'house' || b.kind === 'tavern' || b.kind === 'chapel') { lampPos.push(new THREE.Vector3(ex, terrain.heightAt(ex, ez) + 1.0, ez)); }
   }
   if (lamps) village.remove(lamps); const g = new THREE.BufferGeometry().setFromPoints(lampPos); lamps = new THREE.Points(g, lampMat); lamps.frustumCulled = false; village.add(lamps);

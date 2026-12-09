@@ -703,6 +703,7 @@ export class Sim {
       // elongate along the seeded growth axis: reward spots down the axis, keep a corridor about it
       const proj = x * this.axisX + z * this.axisZ, lat = Math.abs(-x * this.axisZ + z * this.axisX);
       s += 0.9 * (proj * proj) / (r0 + 6) - 2.0 * Math.max(0, lat - 3.5) / 4;
+      if (!lux && kind !== 'farm') s += 0.9 * Math.exp(-Math.abs(lat - 3.6) / 1.6); // roadside: face the main street
       if (kind === 'tower') s += (r0 / VILLAGE_R) * 1.2;
       if (kind === 'well') s += (1 - Math.min(1, r0 / VILLAGE_R)) * 0.8;
       if (kind === 'farm') s += Math.min(1, r0 / VILLAGE_R) * 0.5;
