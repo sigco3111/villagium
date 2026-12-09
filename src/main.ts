@@ -16,6 +16,7 @@ import { loadWF } from './gfx/wf';
 import { FOOTPRINT, KINDS, makeBuilding } from './gfx/buildings';
 import { Sim, SaveData, DAY_SECONDS, Bld, Focus, INF_CAP } from './sim/sim';
 import { dashHTML, drawChart, buildingHTML, residentExtra, Hist } from './dash';
+import { Life } from './gfx/life';
 import { Lang, NAMES, ROLE_LABEL, t } from './i18n';
 
 const qs0 = new URLSearchParams(location.search);
@@ -153,6 +154,10 @@ function syncRoads() {
 // memorial stones for residents who fell
 const graveMat = new THREE.MeshLambertMaterial({ color: 0xb9b6ad }); const graveGeo = new THREE.BoxGeometry(0.5, 0.9, 0.18);
 const graveMeshes: THREE.Mesh[] = [];
+const life = new Life(); village.add(life.group);
+function syncFlags() {
+  for (const b of sim.buildings) { if (b.progress < 1) continue; const top = b.kind === 'tower' ? 5.6 : b.kind === 'chapel' ? 4.6 : b.kind === 'tavern' ? 3.6 : b.kind === 'market' ? 3.2 : 0; if (top) life.addFlag(b.id, b.x, terrain.heightAt(b.x, b.z) + top, b.z, b.kind === 'tower' ? 0xc8403a : b.kind === 'chapel' ? 0xf2efe6 : b.kind === 'tavern' ? 0xe0a030 : 0x3a8f5a); }
+}
 let overEl: HTMLDivElement | null = null;
 function syncOver() {
   if (!sim.over) { if (overEl) { overEl.remove(); overEl = null; } return; }
@@ -500,6 +505,8 @@ function frame() {
   sky.update(hour, focus);
   { const duskK = Math.max(0, 1 - Math.abs(hour - 18.2) / 2.2); cloudTint.setHex(0xffffff).lerp(new THREE.Color(0xf2b58c), duskK); atmosphere.update(dt, cloudTint, sky.night); }
   roadMat.color.setHex(0x8a7650).multiplyScalar(1 - Math.min(0.72, sky.night * 1.1)); lampMat.opacity = Math.max(0, Math.min(1, (sky.night - 0.12) * 1.8));
+  { const fg = scene.fog as THREE.Fog, tf = sim.weather === 'rain' ? 175 : sim.weather === 'snow' ? 150 : 260; fg.far += (tf - fg.far) * Math.min(1, dt * 0.8); }
+  life.update(elapsed, focus.x, focus.z, sky.night, sim.weather !== 'clear', sim.weather === 'rain' ? 1 : sim.weather === 'snow' ? 0.5 : 0);
   applySeason(sim.season, sim.weather);
   const dayN = sim.gameDay;
   const hh = Math.floor(hour), mm = Math.floor((hour - hh) * 60);
@@ -539,7 +546,7 @@ function frame() {
   fx.update(dt * Math.max(speed, 0.3)); wfx.update(dt * Math.max(speed, 0.3)); sfx.update(dt * Math.max(speed, 0.3));
   endWF();
   { const rh = Math.floor(sim.time / (DAY_SECONDS / 24)); if (rh !== roadHour) { roadHour = rh; for (const m of roads.values()) village.remove(m); roads.clear(); lampPos.length = 0; } }
-  syncBuildings(); syncRoads(); syncMarks(); syncGraves(); syncOver();
+  syncBuildings(); syncRoads(); syncMarks(); syncGraves(); syncOver(); syncFlags();
   if (wf && Math.floor(elapsed * 2) !== propTick) { propTick = Math.floor(elapsed * 2); addBuildingProps(); }
   propGroup.visible = !inSample;
   village.visible = !inSample;
