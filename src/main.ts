@@ -115,7 +115,7 @@ let benchFrames = 0; let benchSecs = 0;
 const cloudTint = new THREE.Color(0xffffff);
 const roadMat = new THREE.MeshBasicMaterial({ color: 0x9c8760, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 const roads = new Map<number, THREE.Mesh>();
-const lampPos: THREE.Vector3[] = []; let lamps: THREE.Points | null = null; const lampMat = new THREE.PointsMaterial({ size: 1.6, color: 0xffc27a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
+const lampPos: THREE.Vector3[] = []; let lamps: THREE.Points | null = null; const lampMat = new THREE.PointsMaterial({ size: 2.6, color: 0xffb85e, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
 { const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d')!; const g = x.createRadialGradient(16, 16, 1, 16, 16, 15); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 32, 32); lampMat.map = new THREE.CanvasTexture(c); }
 function syncRoads() {
   let changed = false;
@@ -461,7 +461,7 @@ function frame() {
   const focus = controls.target;
   sky.update(hour, focus);
   { const duskK = Math.max(0, 1 - Math.abs(hour - 18.2) / 2.2); cloudTint.setHex(0xffffff).lerp(new THREE.Color(0xf2b58c), duskK); atmosphere.update(dt, cloudTint, sky.night); }
-  roadMat.color.setHex(0x8a7650).multiplyScalar(1 - Math.min(0.72, sky.night * 1.1)); lampMat.opacity = Math.max(0, Math.min(0.95, (sky.night - 0.25) * 1.6));
+  roadMat.color.setHex(0x8a7650).multiplyScalar(1 - Math.min(0.72, sky.night * 1.1)); lampMat.opacity = Math.max(0, Math.min(1, (sky.night - 0.12) * 1.8));
   applySeason(sim.season, sim.weather);
   const dayN = sim.gameDay;
   const hh = Math.floor(hour), mm = Math.floor((hour - hh) * 60);
