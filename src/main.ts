@@ -134,7 +134,7 @@ function syncRoads() {
     const pts: [number, number][] = [];
     const rp = sim.roadPath(ex, ez, (gx, gz) => net.has(gx + ',' + gz), gx0, gz0);
     if (rp) { for (let i = rp.length - 1; i >= 0; i--) pts.push(rp[i]); pts.push([ex, ez]); }
-    else { const cx0 = b.x - (b.x / L) * 1.9, cz0 = b.z - (b.z / L) * 1.9, N0 = Math.max(4, Math.round(L / 1.2)); for (let i = 0; i <= N0; i++) { const f = i / N0, wob = Math.sin(f * 6 + b.id) * 0.25 * Math.sin(f * Math.PI); pts.push([(b.x / L) * 2.2 + (cx0 - (b.x / L) * 2.2) * f - (b.z / L) * wob, (b.z / L) * 2.2 + (cz0 - (b.z / L) * 2.2) * f + (b.x / L) * wob]); } }
+    else { const N0 = Math.max(4, Math.round(gl / 1.2)); for (let i = 0; i <= N0; i++) { const f = i / N0, wob = Math.sin(f * 6 + b.id) * 0.25 * Math.sin(f * Math.PI); pts.push([gx0 + (ex - gx0) * f - uz * wob, gz0 + (ez - gz0) * f + ux * wob]); } }
     claim(pts);
     const M = pts.length, pos: number[] = [], idx: number[] = [];
     for (let i = 0; i < M; i++) {
