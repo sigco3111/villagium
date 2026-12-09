@@ -19,7 +19,7 @@ import { dashHTML, drawChart, buildingHTML, residentExtra, Hist } from './dash';
 import { Lang, NAMES, ROLE_LABEL, t } from './i18n';
 
 const qs0 = new URLSearchParams(location.search);
-const SAVE_KEY = 'villagium-save-v1', LANG_KEY = 'villagium-lang';
+const SAVE_KEY = 'villagium-save-v1', SAVE_TS = 'villagium-save-ts', LANG_KEY = 'villagium-lang';
 const qs = new URLSearchParams(location.search);
 let lang: Lang = (qs0.get('lang') as Lang) || (localStorage.getItem(LANG_KEY) as Lang) || (navigator.language.startsWith('ko') ? 'ko' : 'en');
 
@@ -162,6 +162,7 @@ for (const r of sim.residents) {
   const p = new Person(rollLook(prng, r.role));
   scene.add(p.root); persons.push(p);
 }
+if (qs.has('snaptest')) setTimeout(() => { beginSnap(); catchUp(Number(qs.get('snaptest')) || 300, Math.max(speed, 1)); snapStart = elapsed; }, 900);
 
 // ---- showcase (look sample) ----
 const showcase = new THREE.Group();
@@ -300,7 +301,7 @@ function refreshUI() {
 $('btn-view').onclick = () => setView(!inSample);
 $('btn-lang').onclick = () => { lang = lang === 'ko' ? 'en' : 'ko'; localStorage.setItem(LANG_KEY, lang); if (!save?.name || sim.name === t('ko').defaultName || sim.name === t('en').defaultName) sim.name = t(lang).defaultName; refreshUI(); sndLabel(); };
 let noSave = false;
-$('btn-new').onclick = () => { if (confirm(t(lang).confirmNew)) { noSave = true; localStorage.removeItem(SAVE_KEY); location.reload(); } };
+$('btn-new').onclick = () => { if (confirm(t(lang).confirmNew)) { noSave = true; localStorage.removeItem(SAVE_KEY); localStorage.removeItem(SAVE_TS); location.reload(); } };
 
 const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.72, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xc8a050, transparent: true, opacity: 0.9, depthTest: false }));
 ring.renderOrder = 10; ring.visible = false; scene.add(ring);
@@ -458,6 +459,7 @@ addEventListener('resize', resize); resize();
 // ---- loop ----
 const clock = new THREE.Clock();
 let lastSave = 0, elapsed = 0;
+let snapStart = -1, snapDur = 1.6, snapOff: { x: number; z: number }[] | null = null;
 const yaw = new Map<Person, number>();
 let propTick = 0, frameTick = 0, hudTick = 0;
 const SEASON_TINT = [new THREE.Color(1, 1, 1), new THREE.Color(0.95, 1.06, 0.88), new THREE.Color(1.3, 0.95, 0.62), new THREE.Color(1.55, 1.65, 1.8)];
@@ -488,7 +490,8 @@ function frame() {
   sim.residents.forEach((r, i) => {
     if (r.gone) return;
     const p = persons[i];
-    const x = r.px + (r.x - r.px) * alpha, z = r.pz + (r.z - r.pz) * alpha;
+    let x = r.px + (r.x - r.px) * alpha, z = r.pz + (r.z - r.pz) * alpha;
+    if (snapOff && i < snapOff.length) { const k = Math.max(0, 1 - (elapsed - snapStart) / snapDur); if (k > 0) { x += (snapOff[i].x - x) * k; z += (snapOff[i].z - z) * k; } else snapOff = null; }
     p.root.position.set(x, terrain.heightAt(x, z), z);
     const cur = yaw.get(p) ?? r.heading;
     let d = r.heading - cur; while (d > Math.PI) d -= 6.283; while (d < -Math.PI) d += 6.283;
@@ -527,12 +530,39 @@ function frame() {
   controls.update();
   renderer.render(scene, camera);
   benchFrames++; benchSecs += dt;
-  if (!noSave && elapsed - lastSave > 10) { lastSave = elapsed; localStorage.setItem(SAVE_KEY, JSON.stringify(sim.save())); }
+  if (!noSave && elapsed - lastSave > 10) { lastSave = elapsed; saveNow(); }
   requestAnimationFrame(frame);
 }
 if (selected >= 0) renderPanel();
+// background progress: while hidden, timers fire (throttled to ~1/min) and each wake catches up the elapsed gap; on return, catch up the remainder. Capped at 8h per absence; paused (speed 0) stays paused.
+const BG_CAP_S = 8 * 3600;
+let lastProgress = Date.now(), bgTimer = 0;
+function catchUp(seconds: number, spd: number): number {
+  if (fixedHour !== null || spd <= 0) return 0;
+  const n = Math.round(Math.min(seconds, BG_CAP_S) * 10);
+  for (let i = 0; i < n; i++) sim.advance(0.1, spd);
+  return n;
+}
+function beginSnap() { snapOff = persons.map((p) => ({ x: p.root.position.x, z: p.root.position.z })); snapStart = elapsed; }
+function saveNow() { if (!noSave) { localStorage.setItem(SAVE_KEY, JSON.stringify(sim.save())); localStorage.setItem(SAVE_TS, String(Date.now())); } }
+addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    saveNow(); lastProgress = Date.now();
+    if (!bgTimer) bgTimer = setInterval(() => {
+      const now = Date.now(), gap = (now - lastProgress) / 1000; lastProgress = now;
+      if (gap > 0.5) catchUp(gap, speed);
+      saveNow();
+    }, 5000);
+  } else {
+    clearInterval(bgTimer); bgTimer = 0;
+    const gap = (Date.now() - lastProgress) / 1000; lastProgress = Date.now();
+    if (gap > 0.5) { beginSnap(); if (catchUp(gap, speed) === 0) snapOff = null; }
+    clock.getDelta();
+  }
+});
+{ const ts = Number(localStorage.getItem(SAVE_TS) || 0); if (!noSave && save && ts > 0) { const gap = (Date.now() - ts) / 1000; if (gap > 60) catchUp(gap, 1); } }
 frame();
-addEventListener('visibilitychange', () => { if (document.hidden && !noSave) localStorage.setItem(SAVE_KEY, JSON.stringify(sim.save())); });
+
 
 // debug hook for automated checks
-(window as unknown as Record<string, unknown>).__villagium = { sim, renderer, get bench() { return { frames: benchFrames, secs: benchSecs, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, quality }; }, terrain, version: '0.3.0-m3', dayLength: DAY_SECONDS, names: NAMES, roleLabel: ROLE_LABEL, VILLAGE_R };
+(window as unknown as Record<string, unknown>).__villagium = { sim, renderer, get bench() { return { frames: benchFrames, secs: benchSecs, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, quality }; }, terrain, version: '0.3.0-m3', dayLength: DAY_SECONDS, names: NAMES, roleLabel: ROLE_LABEL, VILLAGE_R, persons, get snap() { return { start: snapStart, dur: snapDur, off: snapOff ? snapOff.length : -1 }; } };
