@@ -215,6 +215,7 @@ function syncGraves() {
 syncBuildings(); syncRoads(); syncWorks(); syncGraves();
 if (qs.has('fest')) sim.festival = 60;
 if (qs.has('over')) sim.over = true; // debug: preview the game-over screen
+if (qs.has('gravetest')) { sim.graves.push({ n: 3, d: 2, x: 4, z: 4 }, { n: 5, d: 3, x: 5.2, z: 4.6 }, { n: 8, d: 4, x: 3.1, z: 5.4 }); } // debug: preview gravestones
 if (qs.has('raid')) { sim.raid.stage = 'warn'; sim.raid.t = 1; sim.raid.size = 4; }
 if (qs.has('day')) sim.time += (Number(qs.get('day')) - 1) * 240;
 if (qs.has('warp')) { for (let i = 0; i < Number(qs.get('warp')) * 10; i++) sim.advance(0.1, 1); }
