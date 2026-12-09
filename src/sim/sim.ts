@@ -24,6 +24,7 @@ export type Res = { food: number; wood: number; stone: number; tools: number };
 export type Bld = { id: number; kind: BuildingKind; x: number; z: number; ry: number; progress: number; users: number[] };
 export type Resident = {
   id: number; nameIdx: number; role: Role; x: number; z: number; px: number; pz: number; tx: number; tz: number; heading: number;
+  wx?: number; wz?: number;
   speed: number; moving: number; hunger: number; energy: number; mood: number; discontent: number;
   act: Act; why: Why; since?: number; gone?: boolean; visitUntil?: number; node?: number; hp?: number; target: number; left: number; arrived: boolean; home: number;
 };
@@ -402,11 +403,26 @@ export class Sim {
     if (r.act === 'fight' && this.raid.stage === 'attack' && this.raid.raiders.length) {
       let best = this.raid.raiders[0], bd = 1e9;
       for (const rd of this.raid.raiders) { const dd = Math.hypot(rd.x - r.x, rd.z - r.z); if (dd < bd) { bd = dd; best = rd; } }
-      r.tx = best.x; r.tz = best.z; if (bd > 1.2) r.arrived = false;
+      r.tx = best.x; r.tz = best.z; r.wx = undefined; r.wz = undefined; if (bd > 1.2) r.arrived = false;
     }
     if (!r.arrived) {
-      if (d < 0.35) { r.arrived = true; r.moving = 0; this.onArrive(r); }
-      else { const s = r.speed * (r.act === 'fight' ? 1.7 : 1) * TICK; r.x += (dx / d) * s; r.z += (dz / d) * s; r.heading = Math.atan2(dx, dz); r.moving = 1;
+      if (r.wx !== undefined && Math.hypot(r.wx - r.x, (r.wz ?? 0) - r.z) < 0.7) { r.wx = undefined; r.wz = undefined; }
+      if (r.wx === undefined && d < 0.35) { r.arrived = true; r.moving = 0; this.onArrive(r); }
+      else { const s = r.speed * (r.act === 'fight' ? 1.7 : 1) * TICK;
+        const goalx = r.wx !== undefined ? r.wx : r.tx, goalz = r.wx !== undefined ? (r.wz ?? 0) : r.tz;
+        let mx = goalx - r.x, mz = goalz - r.z; const md = Math.hypot(mx, mz) || 1; mx /= md; mz /= md;
+        if (md > 2.5) {
+          const lx = r.x + mx * 1.4, lz = r.z + mz * 1.4;
+          let bt = 8, bx = 0, bz = 0;
+          for (let oz = -2; oz <= 2; oz++) for (let ox = -2; ox <= 2; ox++) {
+            const cx = Math.round(lx + ox + 22), cz = Math.round(lz + oz + 22);
+            if (cx < 0 || cx >= 44 || cz < 0 || cz >= 44) continue;
+            const t = this.traffic[cz * 44 + cx];
+            if (t > bt) { bt = t; bx = cx - 22 - lx; bz = cz - 22 - lz; }
+          }
+          if (bt > 8) { const bl = Math.hypot(bx, bz) || 1; mx += (bx / bl) * 0.45; mz += (bz / bl) * 0.45; const ml = Math.hypot(mx, mz) || 1; mx /= ml; mz /= ml; }
+        }
+        r.x += mx * s; r.z += mz * s; r.heading = Math.atan2(mx, mz); r.moving = 1;
         const gx = Math.round(r.x + 22), gz = Math.round(r.z + 22);
         if (gx >= 0 && gx < 44 && gz >= 0 && gz < 44) this.traffic[gz * 44 + gx] = Math.min(255, this.traffic[gz * 44 + gx] + s); }
       return;
@@ -455,6 +471,9 @@ export class Sim {
   private go(r: Resident, act: Act, why: Why, x: number, z: number, dur: number, target = 0) {
     this.release(r);
     r.act = act; r.why = why; r.tx = x; r.tz = z; r.arrived = false; r.left = dur; r.target = target;
+    const ddx = x - r.x, ddz = z - r.z, dd = Math.hypot(ddx, ddz);
+    if (dd > 7) { const off = this.rng.range(-2.4, 2.4); r.wx = (r.x + x) / 2 - (ddz / dd) * off; r.wz = (r.z + z) / 2 + (ddx / dd) * off; }
+    else { r.wx = undefined; r.wz = undefined; }
   }
 
   private decide(r: Resident) {
@@ -637,7 +656,7 @@ export class Sim {
     }
   }
   /** worn-trail road from a building to the well: greedy walk over the traffic grid, always pulled inward */
-  roadPath(bx: number, bz: number): [number, number][] | null {
+  roadPath(bx: number, bz: number, stop?: (gx: number, gz: number) => boolean): [number, number][] | null {
     let cx = bx, cz = bz, pdx = 0, pdz = 0;
     const path: [number, number][] = [];
     for (let step = 0; step < 64; step++) {
@@ -654,6 +673,7 @@ export class Sim {
       }
       pdx = nx - cx; pdz = nz - cz; cx = nx; cz = nz;
       path.push([cx, cz]);
+      if (stop && path.length >= 2 && stop(Math.round(cx + 22), Math.round(cz + 22))) break;
     }
     return path.length >= 2 ? path : null;
   }
