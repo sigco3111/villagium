@@ -175,6 +175,22 @@ function syncRoads() {
   }
   if (lamps) village.remove(lamps); const g = new THREE.BufferGeometry().setFromPoints(lampPos); lamps = new THREE.Points(g, lampMat); lamps.frustumCulled = false; village.add(lamps);
 }
+// street lamps along the main road: one more pair per finished village works
+const workPosts: THREE.Object3D[] = []; let workPostsN = -1;
+const postMat = new THREE.MeshLambertMaterial({ color: 0x4a3b2c }), bulbMat = new THREE.MeshBasicMaterial({ color: 0xffd27a });
+function syncWorks() {
+  if (workPostsN === sim.works) return; workPostsN = sim.works;
+  for (const o of workPosts) village.remove(o); workPosts.length = 0;
+  for (let i = 0; i < sim.works * 2; i++) {
+    const side = i % 2 ? 1 : -1, q = (i >> 1 < 4 ? 1 : -1) * (5 + 3.2 * ((i >> 1) % 4)) * (i % 4 < 2 ? 1 : 1);
+    const x = sim.axisX * q - sim.axisZ * 1.5 * side, z = sim.axisZ * q + sim.axisX * 1.5 * side;
+    if (!terrain.isLand(x, z)) continue;
+    const g = new THREE.Group(); const y = terrain.heightAt(x, z);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.7, 6), postMat); pole.position.y = 0.85; pole.castShadow = true;
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 6), bulbMat); bulb.position.y = 1.8;
+    g.add(pole, bulb); g.position.set(x, y, z); village.add(g); workPosts.push(g);
+  }
+}
 // memorial stones for residents who fell
 const graveMat = new THREE.MeshLambertMaterial({ color: 0xb9b6ad }); const graveGeo = new THREE.BoxGeometry(0.5, 0.9, 0.18);
 const graveMeshes: THREE.Mesh[] = [];
@@ -196,7 +212,7 @@ function syncGraves() {
   for (const g of graveMeshes) village.remove(g); graveMeshes.length = 0;
   for (const g of sim.graves) { const mm = new THREE.Mesh(graveGeo, graveMat); mm.position.set(g.x, terrain.heightAt(g.x, g.z) + 0.42, g.z); mm.rotation.y = (g.n % 7) * 0.2 - 0.5; mm.castShadow = true; village.add(mm); graveMeshes.push(mm); }
 }
-syncBuildings(); syncRoads(); syncGraves();
+syncBuildings(); syncRoads(); syncWorks(); syncGraves();
 if (qs.has('fest')) sim.festival = 60;
 if (qs.has('raid')) { sim.raid.stage = 'warn'; sim.raid.t = 1; sim.raid.size = 4; }
 if (qs.has('day')) sim.time += (Number(qs.get('day')) - 1) * 240;
@@ -570,7 +586,7 @@ function frame() {
   fx.update(dt * Math.max(speed, 0.3)); wfx.update(dt * Math.max(speed, 0.3)); sfx.update(dt * Math.max(speed, 0.3));
   endWF();
   { const rh = Math.floor(sim.time / (DAY_SECONDS / 24)); if (rh !== roadHour) { roadHour = rh; for (const m of roads.values()) village.remove(m); roads.clear(); lampPos.length = 0; } }
-  syncBuildings(); syncRoads(); syncMarks(); syncGraves(); syncOver(); syncFlags();
+  syncBuildings(); syncRoads(); syncWorks(); syncMarks(); syncGraves(); syncOver(); syncFlags();
   if (wf && Math.floor(elapsed * 2) !== propTick) { propTick = Math.floor(elapsed * 2); addBuildingProps(); }
   propGroup.visible = !inSample;
   village.visible = !inSample;
