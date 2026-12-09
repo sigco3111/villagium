@@ -264,7 +264,7 @@ if (qs.has('cam')) {
 const $ = (id: string) => document.getElementById(id)!;
 const speeds = [0, 1, 2, 4];
 function refreshUI() {
-  renderPanel(); $('btn-iv').style.display = inSample ? 'none' : ''; $('btn-chr').style.display = inSample ? 'none' : ''; renderChron(true); renderIv(true);
+  renderPanel(); $('btn-iv').style.display = inSample ? 'none' : ''; $('btn-chr').style.display = inSample ? 'none' : ''; renderChron(true); renderIv(true); renderDash(true);
   const d = t(lang);
   document.documentElement.lang = lang;
   $('btn-view').textContent = inSample ? d.viewBack : d.view;
