@@ -50,7 +50,7 @@ export const A6_COST = 40, A8_COST = 20, A6_CD = 3, A8_CD = 2;
 export const TIER_POP = [0, 8, 14, 20];
 export type ENode = { kind: 'tree' | 'rock' | 'bush'; x: number; z: number; v: number; ex: boolean; take: number; f: number; by: number; t: TNode };
 export const ROCK_MAX = 18, BUSH_MAX = 4, TREE_WOOD = 8;
-export type SaveData = { chron?: Chron[]; cf?: string[]; eco?: number[]; ecoX?: number[]; v: 2; tierMax?: number; nextVisit?: number; seed: number; simTime: number; name: string; res: Res; residents: Resident[]; buildings: Bld[]; nextB: number; influence?: number; policy?: Policy; cd?: { a6: number; a8: number }; marks?: Mark[]; auto?: Auto; festival?: number; raidNext?: number; damaged?: number; fear?: number };
+export type SaveData = { chron?: Chron[]; cf?: string[]; eco?: number[]; ecoX?: number[]; v: 2; tierMax?: number; nextVisit?: number; seed: number; simTime: number; name: string; res: Res; residents: Resident[]; buildings: Bld[]; nextB: number; influence?: number; policy?: Policy; cd?: { a6: number; a8: number }; marks?: Mark[]; auto?: Auto; festival?: number; raidNext?: number; damaged?: number; fear?: number; traffic?: number[] };
 export type Chron = { d: number; k: string; a?: number; b?: number };
 export type SimEvent = { t: number; key: string; kind?: BuildingKind };
 
@@ -77,12 +77,15 @@ export class Sim {
   raid: Raid = { stage: 'none', t: 0, raiders: [], size: 0 }; nextRaid = 9 * DAY_SECONDS; damaged = 0; fear = 0; nextRid = 1; nextMigrant = 1 * DAY_SECONDS; cd = { a6: -99, a8: -99 }; festival = 0; blight = 0; nextCrisis = 4 * DAY_SECONDS; tierMax = 0; nextVisit = 4 * DAY_SECONDS;
   eco: ENode[] = []; private ecoT = 0; private ecoDay = 0; treeBase = 1; forestFrac = 1;
   rng: Rng; private acc = 0; name: string; private nextB = 1; private decideT = 0;
+  /** path-grown roads: residents wear trails where they walk (44x44 grid, 1 unit cells, offset +22) */
+  traffic = new Float32Array(44 * 44);
   constructor(public terrain: Terrain, seed: number, name: string) {
     this.seed = seed; this.rng = makeRng(seed ^ 0xa11ce); this.name = name;
     for (const L of START_LAYOUT) {
       const x = Math.cos(L.ang) * L.r, z = Math.sin(L.ang) * L.r;
       this.buildings.push({ id: this.nextB++, kind: L.kind, x, z, ry: L.r === 0 ? 0 : Math.atan2(-x, -z) + this.rng.range(-0.15, 0.15), progress: 1, users: [] });
     }
+    this.bootstrapTraffic();
     const roles: Role[] = ['farmer', 'builder', 'villager', 'villager'];
     roles.forEach((role, i) => {
       const a = this.rng.range(0, 6.28), r = this.rng.range(2.5, VILLAGE_R - 3);
@@ -403,7 +406,9 @@ export class Sim {
     }
     if (!r.arrived) {
       if (d < 0.35) { r.arrived = true; r.moving = 0; this.onArrive(r); }
-      else { const s = r.speed * (r.act === 'fight' ? 1.7 : 1) * TICK; r.x += (dx / d) * s; r.z += (dz / d) * s; r.heading = Math.atan2(dx, dz); r.moving = 1; }
+      else { const s = r.speed * (r.act === 'fight' ? 1.7 : 1) * TICK; r.x += (dx / d) * s; r.z += (dz / d) * s; r.heading = Math.atan2(dx, dz); r.moving = 1;
+        const gx = Math.round(r.x + 22), gz = Math.round(r.z + 22);
+        if (gx >= 0 && gx < 44 && gz >= 0 && gz < 44) this.traffic[gz * 44 + gx] = Math.min(255, this.traffic[gz * 44 + gx] + s); }
       return;
     }
     r.moving = 0;
@@ -621,9 +626,41 @@ export class Sim {
     }
     return best;
   }
-  save(): SaveData { return { v: 2, seed: this.seed, simTime: this.time, name: this.name, res: this.res, residents: this.residents, buildings: this.buildings, nextB: this.nextB, influence: this.influence, policy: this.policy, cd: this.cd, marks: this.marks, auto: this.auto, festival: this.festival, raidNext: this.nextRaid, damaged: this.damaged, fear: this.fear, tierMax: this.tierMax, chron: this.chron, cf: [...this.cflags], nextVisit: this.nextVisit, eco: this.eco.map((n) => n.v), ecoX: this.eco.map((n) => (n.ex ? 1 : 0)) }; }
+  private bootstrapTraffic() {
+    for (const b of this.buildings) {
+      if (b.progress < 1) continue;
+      const L = Math.hypot(b.x, b.z); if (L < 3) continue;
+      for (let f = 2.2; f < L - 1.5; f += 0.7) {
+        const gx = Math.round((b.x / L) * f + 22), gz = Math.round((b.z / L) * f + 22);
+        if (gx >= 0 && gx < 44 && gz >= 0 && gz < 44) this.traffic[gz * 44 + gx] += 6;
+      }
+    }
+  }
+  /** worn-trail road from a building to the well: greedy walk over the traffic grid, always pulled inward */
+  roadPath(bx: number, bz: number): [number, number][] | null {
+    let cx = bx, cz = bz, pdx = 0, pdz = 0;
+    const path: [number, number][] = [];
+    for (let step = 0; step < 64; step++) {
+      const d0 = Math.hypot(cx, cz);
+      if (d0 < 2.4) break;
+      let nx = 0, nz = 0, bestS = -1e9;
+      for (let k = 0; k < 8; k++) {
+        const ang = (k * Math.PI) / 4, ox = Math.cos(ang), oz = Math.sin(ang);
+        const tx = cx + ox, tz = cz + oz, d = Math.hypot(tx, tz);
+        const gx = Math.round(tx + 22), gz = Math.round(tz + 22);
+        const t = gx >= 0 && gx < 44 && gz >= 0 && gz < 44 ? this.traffic[gz * 44 + gx] : 0;
+        const s = Math.min(t, 40) * 1.5 - d - (d > d0 ? 3 : 0) + (ox * pdx + oz * pdz) * 0.3;
+        if (s > bestS) { bestS = s; nx = tx; nz = tz; }
+      }
+      pdx = nx - cx; pdz = nz - cz; cx = nx; cz = nz;
+      path.push([cx, cz]);
+    }
+    return path.length >= 2 ? path : null;
+  }
+  save(): SaveData { return { v: 2, seed: this.seed, simTime: this.time, name: this.name, res: this.res, residents: this.residents, buildings: this.buildings, nextB: this.nextB, influence: this.influence, policy: this.policy, cd: this.cd, marks: this.marks, auto: this.auto, festival: this.festival, raidNext: this.nextRaid, damaged: this.damaged, fear: this.fear, tierMax: this.tierMax, chron: this.chron, cf: [...this.cflags], nextVisit: this.nextVisit, eco: this.eco.map((n) => n.v), ecoX: this.eco.map((n) => (n.ex ? 1 : 0)), traffic: [...this.traffic].map((v) => Math.round(v * 10) / 10) }; }
   load(d: SaveData) {
     this.res = d.res; this.residents = d.residents; this.buildings = d.buildings; this.nextB = d.nextB; this.time = d.simTime; if (d.influence !== undefined) this.influence = d.influence; if (d.policy) this.policy = { ...DEFAULT_POLICY(), ...d.policy }; if (d.cd) this.cd = d.cd; this.festival = d.festival ?? 0; if (d.auto) this.auto = d.auto; this.marks = d.marks ?? []; if (d.raidNext) this.nextRaid = d.raidNext; this.damaged = d.damaged ?? 0; this.fear = d.fear ?? 0; this.tierMax = d.tierMax ?? 0; if (d.eco && d.eco.length === this.eco.length) { this.eco.forEach((n, i) => { n.v = d.eco![i]; n.ex = !!d.ecoX?.[i]; n.by = -1; n.take = 0; this.ecoShow(n, true); }); } for (const r of this.residents) r.node = undefined; if (d.chron) { this.chron = d.chron; this.cflags = new Set(d.cf ?? []); } this.nextVisit = d.nextVisit ?? this.time + 4 * DAY_SECONDS; this.policy = Object.assign({ alert: 1, evac: false, protect: null }, this.policy) as Policy;
+    if (d.traffic && d.traffic.length === 44 * 44) this.traffic = Float32Array.from(d.traffic); else { this.traffic = new Float32Array(44 * 44); this.bootstrapTraffic(); }
     this.rng = makeRng(this.seed ^ Math.floor(this.time * 10)); this.moodBoost = this.boost();
     for (const r of this.residents) { r.px = r.x; r.pz = r.z; }
   }
