@@ -15,10 +15,11 @@ export class Fx {
     this.mesh = new THREE.Points(this.geo, new THREE.PointsMaterial({ size, map: new THREE.CanvasTexture(c), vertexColors: true, transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, sizeAttenuation: true }));
     this.mesh.frustumCulled = false; scene.add(this.mesh);
   }
-  emit(x: number, y: number, z: number, kind: 'fire' | 'spark' | 'rain' | 'snow' | 'clash') {
+  emit(x: number, y: number, z: number, kind: 'fire' | 'spark' | 'rain' | 'snow' | 'clash' | 'smoke') {
     if (this.pts.length >= this.N) return;
     const r = Math.random;
     if (kind === 'clash') { this.pts.push({ x, y, z, vx: (r() - 0.5) * 3, vy: 1.5 + r() * 2.5, vz: (r() - 0.5) * 3, life: 0, max: 0.35 + r() * 0.25, r: 1, g: 0.85, b: 0.4 }); return; }
+    if (kind === 'smoke') { this.pts.push({ x: x + (r() - 0.5) * 0.15, y, z: z + (r() - 0.5) * 0.15, vx: 0.25 + r() * 0.15, vy: 0.7 + r() * 0.3, vz: 0.1, life: 0, max: 2.4 + r(), r: 0.62, g: 0.62, b: 0.64 }); return; }
     if (kind === 'rain') { this.pts.push({ x: x + (r() - 0.5) * 36, y: y + 14 + r() * 4, z: z + (r() - 0.5) * 36, vx: 0.8, vy: -22, vz: 0.4, life: 0, max: 0.75, r: 0.55, g: 0.65, b: 0.85 }); return; }
     if (kind === 'snow') { this.pts.push({ x: x + (r() - 0.5) * 36, y: y + 12 + r() * 4, z: z + (r() - 0.5) * 36, vx: (r() - 0.5) * 1.2, vy: -2.2 - r(), vz: (r() - 0.5) * 1.2, life: 0, max: 5, r: 0.95, g: 0.97, b: 1 }); return; }
     if (kind === 'fire') this.pts.push({ x: x + (r() - 0.5) * 0.8, y, z: z + (r() - 0.5) * 0.8, vx: (r() - 0.5) * 0.3, vy: 1.2 + r() * 1.2, vz: (r() - 0.5) * 0.3, life: 0, max: 1 + r() * 0.8, r: 1, g: 0.45 + r() * 0.3, b: 0.1 });

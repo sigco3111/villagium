@@ -146,6 +146,7 @@ const lineup: Person[] = [];
 
 const fx = new Fx(scene);
 const wfx = new Fx(scene, 0.28, false);
+const sfx = new Fx(scene, 0.7, false);
 const raiderP = new Map<number, Person>();
 function syncRaiders(alpha: number, elapsed: number, dt: number) {
   const live = new Set<number>();
@@ -417,17 +418,18 @@ function frame() {
   scene.updateMatrixWorld();
   beginWF();
   const visibleSet = inSample ? lineup : persons;
-  visibleSet.forEach((p, i) => { if (!inSample && sim.residents[i].gone) return; p.draw(elapsed); });
+  visibleSet.forEach((p, i) => { if (!inSample && (sim.residents[i].gone || (sim.residents[i].act === 'sleep' && sim.residents[i].arrived && sim.residents[i].home > 0))) return; p.draw(elapsed); });
   if (!inSample) {
     syncRaiders(alpha, elapsed, dt);
     // burning buildings while damage is unrepaired; sparks over the plaza during a festival
     if (sim.damaged > 0 && speed > 0) { const bs = sim.buildings.filter((b) => b.progress >= 1 && b.kind !== 'well'); const b = bs[Math.floor(elapsed * 7) % Math.max(1, bs.length)]; if (b && Math.floor(elapsed * 7) % 3 === 0 && sim.raid.stage !== 'none') fx.emit(b.x, terrain.heightAt(b.x, b.z) + 1.5, b.z, 'fire'); }
     if (sim.weather !== 'clear' && speed > 0) { for (let k = 0; k < (sim.weather === 'rain' ? 5 : 2); k++) wfx.emit(focus.x, 0, focus.z, sim.weather); }
+    if (speed > 0 && Math.random() < Math.min(1, dt * 6)) { const hs = sim.buildings.filter((b) => b.progress >= 1 && (b.kind === 'house' || b.kind === 'smithy' || b.kind === 'tavern')); const b = hs[Math.floor(Math.random() * hs.length)]; if (b) sfx.emit(b.x + 0.6, terrain.heightAt(b.x, b.z) + 2.6, b.z - 0.5, 'smoke'); }
     if (sim.festival > 0 && speed > 0 && Math.random() < 0.6) fx.emit(0, 0, 0, 'spark');
     for (const rd of sim.raid.raiders) if (rd.state === 'in' && sim.alive.some((r) => Math.hypot(r.x - rd.x, r.z - rd.z) < 2.2) && Math.random() < 0.7) { fx.emit(rd.x, terrain.heightAt(rd.x, rd.z) + 1.2, rd.z, 'clash'); fx.emit(rd.x, terrain.heightAt(rd.x, rd.z) + 1.2, rd.z, 'clash'); }
     for (const rd of sim.raid.raiders) if (rd.dw !== undefined && rd.dw > 0 && Math.random() < 0.5) fx.emit(rd.x, terrain.heightAt(rd.x, rd.z) + 1, rd.z, 'fire');
   }
-  fx.update(dt * Math.max(speed, 0.3)); wfx.update(dt * Math.max(speed, 0.3));
+  fx.update(dt * Math.max(speed, 0.3)); wfx.update(dt * Math.max(speed, 0.3)); sfx.update(dt * Math.max(speed, 0.3));
   endWF();
   syncBuildings(); syncMarks();
   if (wf && Math.floor(elapsed * 2) !== propTick) { propTick = Math.floor(elapsed * 2); addBuildingProps(); }

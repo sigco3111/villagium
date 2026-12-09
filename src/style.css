@@ -62,3 +62,10 @@ body.raid-warn #vig { opacity: .35; animation: vp 1.6s ease-in-out infinite; }
 body.raid-atk #vig { opacity: .7; animation: vp .9s ease-in-out infinite; }
 @keyframes vp { 50% { filter: brightness(1.5); } }
 @media (max-width: 520px) { #alarm { top: 134px; font-size: 12px; } }
+
+/* slim brass scrollbars (Firefox + Chromium/WebKit; iOS uses its own overlay bars) */
+* { scrollbar-width: thin; scrollbar-color: rgba(200,160,80,.55) transparent; }
+*::-webkit-scrollbar { width: 6px; height: 6px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background: rgba(200,160,80,.5); border-radius: 3px; }
+*::-webkit-scrollbar-thumb:hover { background: rgba(200,160,80,.85); }
