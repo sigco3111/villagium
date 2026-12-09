@@ -75,7 +75,7 @@ export class Sim {
   influence = 60; policy: Policy = DEFAULT_POLICY();
   auto: Auto = { a6: false, a8: false, d1: false, d8: false, d4: false }; private autoT = 0;
   marks: Mark[] = [];
-  raid: Raid = { stage: 'none', t: 0, raiders: [], size: 0 }; nextRaid = 9 * DAY_SECONDS; damaged = 0; fear = 0; nextRid = 1; nextMigrant = 1 * DAY_SECONDS; cd = { a6: -99, a8: -99 }; festival = 0; blight = 0; nextCrisis = 4 * DAY_SECONDS; tierMax = 0; nextVisit = 4 * DAY_SECONDS;
+  raid: Raid = { stage: 'none', t: 0, raiders: [], size: 0 }; nextRaid = 9 * DAY_SECONDS; damaged = 0; fear = 0; repT = 0; nextRid = 1; nextMigrant = 1 * DAY_SECONDS; cd = { a6: -99, a8: -99 }; festival = 0; blight = 0; nextCrisis = 4 * DAY_SECONDS; tierMax = 0; nextVisit = 4 * DAY_SECONDS;
   eco: ENode[] = []; private ecoT = 0; private ecoDay = 0; treeBase = 1; forestFrac = 1;
   rng: Rng; private acc = 0; name: string; private nextB = 1; private decideT = 0;
   /** path-grown roads: residents wear trails where they walk (44x44 grid, 1 unit cells, offset +22) */
@@ -374,6 +374,7 @@ export class Sim {
     const mult = 0.5 + (this.avgMood / 100) * 0.9 + (this.res.food > 80 ? 0.15 : 0);
     this.influence = Math.min(INF_CAP, this.influence + (8 / DAY_SECONDS) * TICK * mult);
     if (this.raid.stage === 'none') this.fear = Math.max(0, this.fear - TICK / (1.5 * DAY_SECONDS));
+    if (this.damaged > 0) { this.repT += TICK; if (this.repT >= 0.6 * DAY_SECONDS && this.res.wood >= 8) { this.repT = 0; this.damaged--; this.res.wood -= 8; this.log('repaired'); } } else this.repT = 0;
     this.decideT -= TICK;
     if (this.decideT <= 0) { this.decideT = 15; this.planConstruction(); }
     const cap = this.cap();
