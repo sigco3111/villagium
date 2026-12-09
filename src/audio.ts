@@ -1,12 +1,27 @@
 // Tiny synthesized cues (no audio files). Off by default; the player turns it on.
 let ctx: AudioContext | null = null;
 export let soundOn = localStorage.getItem('villagium-sound') === '1';
-export function setSound(v: boolean) { soundOn = v; localStorage.setItem('villagium-sound', v ? '1' : '0'); if (v && !ctx) { try { ctx = new AudioContext(); } catch { ctx = null; } } if (ctx && ctx.state === 'suspended') void ctx.resume(); }
+let master: GainNode | null = null;
+function ensure() {
+  if (!ctx) { try { const C = window.AudioContext || (window as any).webkitAudioContext; ctx = new C(); } catch { ctx = null; } }
+  if (ctx && !master) { master = ctx.createGain(); master.connect(ctx.destination); }
+  if (master) master.gain.value = soundOn ? 1 : 0;
+  if (ctx && soundOn && ctx.state !== 'running') void ctx.resume();
+}
+export function setSound(v: boolean) {
+  soundOn = v; localStorage.setItem('villagium-sound', v ? '1' : '0');
+  ensure();
+  if (!v && master) master.gain.value = 0; // mute at once, including cues already scheduled
+  if (v) { try { CUES.relief(); } catch { /* ignore */ } } // short confirmation blip
+}
+// browsers only allow audio after a gesture: when sound is saved as ON, unlock on the first touch/click
+const unlock = () => { if (soundOn) ensure(); };
+['pointerdown', 'keydown', 'touchend'].forEach((n) => window.addEventListener(n, unlock, { passive: true }));
 function tone(f: number, t0: number, dur: number, type: OscillatorType = 'sine', vol = 0.08) {
   if (!ctx) return;
   const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.value = f;
   g.gain.setValueAtTime(0.0001, ctx.currentTime + t0); g.gain.exponentialRampToValueAtTime(vol, ctx.currentTime + t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + t0 + dur);
-  o.connect(g).connect(ctx.destination); o.start(ctx.currentTime + t0); o.stop(ctx.currentTime + t0 + dur + 0.05);
+  o.connect(g).connect(master ?? ctx.destination); o.start(ctx.currentTime + t0); o.stop(ctx.currentTime + t0 + dur + 0.05);
 }
 const CUES: Record<string, () => void> = {
   built: () => { tone(392, 0, 0.18); tone(523, 0.16, 0.3); },
@@ -20,4 +35,4 @@ const CUES: Record<string, () => void> = {
   left: () => tone(220, 0, 0.5, 'triangle', 0.06),
   migrant: () => { tone(440, 0, 0.15); tone(587, 0.12, 0.3); },
 };
-export function cue(key: string) { if (soundOn && ctx) CUES[key]?.(); }
+export function cue(key: string) { if (!soundOn) return; ensure(); if (ctx && ctx.state === 'running') CUES[key]?.(); }

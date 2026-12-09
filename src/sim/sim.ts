@@ -4,6 +4,7 @@ import { Terrain, VILLAGE_R, TNode } from '../gfx/terrain';
 import { BuildingKind } from '../gfx/buildings';
 
 export const TICK = 0.1;            // fixed sim step (seconds)
+export const GROWTH = 4;           // village growth pace (newcomers, building speed). Day length, seasons, hunger, raids are NOT scaled.
 export const DAY_SECONDS = 240;     // one game day at x1
 export const START_HOUR = 7;
 export const SEASON_DAYS = 8;
@@ -308,7 +309,7 @@ export class Sim {
       if (this.tier >= 1 && this.raid.stage === 'none') this.visit();
     }
     if (this.time >= this.nextMigrant) {
-      this.nextMigrant = this.time + (this.alive.length < 8 ? this.rng.range(1, 1.8) : this.rng.range(2.5, 4)) * DAY_SECONDS;
+      this.nextMigrant = this.time + (this.alive.length < 8 ? this.rng.range(1, 1.8) : this.rng.range(2.5, 4)) * DAY_SECONDS / GROWTH;
       const free = this.houses().length * CAP.house - this.alive.length;
       if (free > 0 && this.avgMood > 58 && this.res.food > (this.alive.length < 8 ? 30 : 55) && this.raid.stage === 'none' && this.alive.length < 40) this.addMigrant();
     }
@@ -385,7 +386,7 @@ export class Sim {
       case 'build': {
         const b = this.bld(r.target);
         if (b && b.progress < 1) {
-          b.progress = Math.min(1, b.progress + (0.012 * q) / BUILD_WORK[b.kind]);
+          b.progress = Math.min(1, b.progress + (0.012 * GROWTH * q) / BUILD_WORK[b.kind]);
           if (b.progress >= 1) { this.log('built', b.kind); this.assignHomes(); }
         }
         if (b && b.progress >= 1) r.left = 0;
