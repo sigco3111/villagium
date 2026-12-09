@@ -97,7 +97,26 @@ function syncBuildings() {
     st.userData.frame.scale.y = stage === 1 ? 0.35 + 0.65 * Math.min(1, (b.progress - 0.3) / 0.35) : 1;
   }
 }
-syncBuildings();
+// dirt roads from the well to each finished building, and lantern glow at night
+const roadMat = new THREE.MeshBasicMaterial({ color: 0x9c8760, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+const roads = new Map<number, THREE.Mesh>();
+const lampPos: THREE.Vector3[] = []; let lamps: THREE.Points | null = null; const lampMat = new THREE.PointsMaterial({ size: 1.6, color: 0xffc27a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
+{ const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d')!; const g = x.createRadialGradient(16, 16, 1, 16, 16, 15); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 32, 32); lampMat.map = new THREE.CanvasTexture(c); }
+function syncRoads() {
+  let changed = false;
+  for (const b of sim.buildings) {
+    if (b.progress < 1 || b.id === 1 || roads.has(b.id)) continue;
+    const L = Math.hypot(b.x, b.z); if (L < 3) continue;
+    const ux = b.x / L, uz = b.z / L, ex = b.x - ux * 1.9, ez = b.z - uz * 1.9, N = Math.max(4, Math.round(L / 1.2));
+    const pos: number[] = [], idx: number[] = [];
+    for (let i = 0; i <= N; i++) { const f = i / N, wob = Math.sin(f * 6 + b.id) * 0.25 * Math.sin(f * Math.PI); const x = ux * 2.2 + (ex - ux * 2.2) * f - uz * wob, z = uz * 2.2 + (ez - uz * 2.2) * f + ux * wob; const hw = 0.5 * (0.8 + 0.2 * Math.sin(f * 9)); for (const sd of [-1, 1]) { const px = x - uz * hw * sd, pz = z + ux * hw * sd; pos.push(px, terrain.heightAt(px, pz) + 0.06, pz); } if (i) { const a = (i - 1) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+    const m = new THREE.Mesh(g, roadMat); m.renderOrder = 1; village.add(m); roads.set(b.id, m);
+    if (b.kind === 'house' || b.kind === 'tavern' || b.kind === 'chapel') { lampPos.push(new THREE.Vector3(ex, terrain.heightAt(ex, ez) + 1.0, ez)); changed = true; }
+  }
+  if (changed) { if (lamps) village.remove(lamps); const g = new THREE.BufferGeometry().setFromPoints(lampPos); lamps = new THREE.Points(g, lampMat); lamps.frustumCulled = false; village.add(lamps); }
+}
+syncBuildings(); syncRoads();
 if (qs.has('fest')) sim.festival = 60;
 if (qs.has('raid')) { sim.raid.stage = 'warn'; sim.raid.t = 1; sim.raid.size = 4; }
 if (qs.has('day')) sim.time += (Number(qs.get('day')) - 1) * 240;
@@ -413,7 +432,7 @@ function frame() {
   const alpha = sim.advance(dt, fixedHour !== null ? 0 : speed);
   const hour = fixedHour ?? sim.hour;
   const focus = controls.target;
-  sky.update(hour, focus);
+  sky.update(hour, focus); roadMat.color.setHex(0x8a7650).multiplyScalar(1 - Math.min(0.72, sky.night * 1.1)); lampMat.opacity = Math.max(0, Math.min(0.95, (sky.night - 0.25) * 1.6));
   applySeason(sim.season, sim.weather);
   const dayN = sim.gameDay;
   const hh = Math.floor(hour), mm = Math.floor((hour - hh) * 60);
@@ -451,7 +470,7 @@ function frame() {
   }
   fx.update(dt * Math.max(speed, 0.3)); wfx.update(dt * Math.max(speed, 0.3)); sfx.update(dt * Math.max(speed, 0.3));
   endWF();
-  syncBuildings(); syncMarks();
+  syncBuildings(); syncRoads(); syncMarks();
   if (wf && Math.floor(elapsed * 2) !== propTick) { propTick = Math.floor(elapsed * 2); addBuildingProps(); }
   propGroup.visible = !inSample;
   village.visible = !inSample;
