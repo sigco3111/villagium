@@ -153,6 +153,15 @@ function syncRoads() {
 // memorial stones for residents who fell
 const graveMat = new THREE.MeshLambertMaterial({ color: 0xb9b6ad }); const graveGeo = new THREE.BoxGeometry(0.5, 0.9, 0.18);
 const graveMeshes: THREE.Mesh[] = [];
+let overEl: HTMLDivElement | null = null;
+function syncOver() {
+  if (!sim.over) { if (overEl) { overEl.remove(); overEl = null; } return; }
+  if (overEl) return; const d = t(lang);
+  overEl = document.createElement('div'); overEl.style.cssText = 'position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(8,10,18,.82);color:#fff;z-index:50;font-size:18px;text-align:center';
+  overEl.innerHTML = `<div style="font-size:26px;font-weight:700">${d.overTitle}</div><div>${d.overBody.replace('{d}', String(sim.gameDay))}</div><button style="font-size:16px;padding:10px 22px;border-radius:8px;border:0;background:#e8c46a;cursor:pointer">${d.overBtn}</button>`;
+  overEl.querySelector('button')!.onclick = () => { noSave = true; localStorage.removeItem(SAVE_KEY); localStorage.removeItem(SAVE_TS); location.reload(); };
+  document.body.appendChild(overEl);
+}
 function syncGraves() {
   if (graveMeshes.length === sim.graves.length) return;
   for (const g of graveMeshes) village.remove(g); graveMeshes.length = 0;
@@ -530,7 +539,7 @@ function frame() {
   fx.update(dt * Math.max(speed, 0.3)); wfx.update(dt * Math.max(speed, 0.3)); sfx.update(dt * Math.max(speed, 0.3));
   endWF();
   { const rh = Math.floor(sim.time / (DAY_SECONDS / 24)); if (rh !== roadHour) { roadHour = rh; for (const m of roads.values()) village.remove(m); roads.clear(); lampPos.length = 0; } }
-  syncBuildings(); syncRoads(); syncMarks(); syncGraves();
+  syncBuildings(); syncRoads(); syncMarks(); syncGraves(); syncOver();
   if (wf && Math.floor(elapsed * 2) !== propTick) { propTick = Math.floor(elapsed * 2); addBuildingProps(); }
   propGroup.visible = !inSample;
   village.visible = !inSample;
