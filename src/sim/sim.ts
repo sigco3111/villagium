@@ -45,11 +45,12 @@ export type SaveData = { chron?: Chron[]; cf?: string[]; eco?: number[]; ecoX?: 
 export type Chron = { d: number; k: string; a?: number; b?: number };
 export type SimEvent = { t: number; key: string; kind?: BuildingKind };
 
-export const CAP: Record<BuildingKind, number> = { house: 2, farm: 3, store: 2, smithy: 2, well: 4, tower: 1 };
+export const CAP: Record<BuildingKind, number> = { house: 2, farm: 3, store: 2, smithy: 2, well: 4, tower: 1, tavern: 0, market: 0, chapel: 0 };
 export const COST: Record<BuildingKind, Partial<Res>> = {
   house: { wood: 20, stone: 5 }, farm: { wood: 25 }, store: { wood: 30, stone: 10 }, smithy: { wood: 15, stone: 25 }, well: { wood: 10, stone: 20 }, tower: { wood: 20, stone: 30 },
+  tavern: { wood: 45, stone: 15 }, market: { wood: 35, stone: 10 }, chapel: { wood: 30, stone: 50 },
 };
-export const BUILD_WORK: Record<BuildingKind, number> = { house: 1, farm: 1.2, store: 1.4, smithy: 1.5, well: 1, tower: 1.8 };
+export const BUILD_WORK: Record<BuildingKind, number> = { house: 1, farm: 1.2, store: 1.4, smithy: 1.5, well: 1, tower: 1.8, tavern: 1.8, market: 1.4, chapel: 2.2 };
 
 const START_LAYOUT: { kind: BuildingKind; ang: number; r: number }[] = [
   { kind: 'well', ang: 0, r: 0 },
@@ -57,6 +58,7 @@ const START_LAYOUT: { kind: BuildingKind; ang: number; r: number }[] = [
 ];
 
 export class Sim {
+  moodBoost = 0;
   chron: Chron[] = []; private cflags = new Set<string>();
   seed: number; time = 0; residents: Resident[] = []; buildings: Bld[] = []; events: SimEvent[] = [];
   res: Res = { food: 45, wood: 55, stone: 18, tools: 4 };
@@ -274,7 +276,9 @@ export class Sim {
   }
   houses() { return this.buildings.filter((b) => b.kind === 'house' && b.progress >= 1); }
   count(kind: BuildingKind, builtOnly = true) { return this.buildings.filter((b) => b.kind === kind && (!builtOnly || b.progress >= 1)).length; }
-  cap(): number { return 80 + this.count('store') * 120; }
+  cap(): number { return 80 + this.count('store') * 120 + this.count('market') * 50; }
+  /** global mood lift from tavern / chapel (small, capped) */
+  boost(): number { return Math.min(4, this.count('tavern') * 3) + Math.min(3, this.count('chapel') * 3); }
 
   private assignHomes() {
     const hs = this.houses(); const fill = new Map<number, number>();
@@ -346,7 +350,7 @@ export class Sim {
     // mood drifts to a target that reflects needs
     let target = 72 - Math.max(0, r.hunger - 50) * 0.7 - Math.max(0, 55 - r.energy) * 0.35 - (r.home === 0 ? 12 : 0);
     if (r.act === 'chat' || r.act === 'play') target += 8;
-    target += (this.marks.some((m) => m.kind === 'rest' && Math.hypot(r.x - m.x, r.z - m.z) < 8) ? 4 : 0) + (this.marks.some((m) => m.kind === 'home' && Math.hypot(r.x - m.x, r.z - m.z) < 8) ? 2 : 0) + (this.policy.rest - 30) * 0.12 + (this.festival > 0 ? 10 : 0);
+    target += (this.marks.some((m) => m.kind === 'rest' && Math.hypot(r.x - m.x, r.z - m.z) < 8) ? 4 : 0) + (this.marks.some((m) => m.kind === 'home' && Math.hypot(r.x - m.x, r.z - m.z) < 8) ? 2 : 0) + (this.policy.rest - 30) * 0.12 + (this.festival > 0 ? 10 : 0) + this.moodBoost;
     r.mood += (target - r.mood) * 0.01 * TICK * 10 * 0.1;
     r.discontent = r.mood < 38 ? Math.min(100, r.discontent + 0.5 * TICK) : Math.max(0, r.discontent - 0.3 * TICK);
     if (r.discontent >= 100) { r.gone = true; this.release(r); this.log('left'); this.story('left', r.nameIdx); this.assignHomes(); return; }
@@ -395,7 +399,7 @@ export class Sim {
         const b = this.bld(r.target);
         if (b && b.progress < 1) {
           b.progress = Math.min(1, b.progress + (0.012 * GROWTH * q) / BUILD_WORK[b.kind]);
-          if (b.progress >= 1) { this.log('built', b.kind); this.story('built_' + b.kind, undefined, undefined, 'built_' + b.kind); const hc = this.count('house'); if (b.kind === 'house' && hc >= 5 && hc % 5 === 0) this.story('houses', undefined, hc, 'houses' + hc); this.assignHomes(); }
+          if (b.progress >= 1) { this.log('built', b.kind); this.story('built_' + b.kind, undefined, undefined, 'built_' + b.kind); const hc = this.count('house'); if (b.kind === 'house' && hc >= 5 && hc % 5 === 0) this.story('houses', undefined, hc, 'houses' + hc); this.assignHomes(); this.moodBoost = this.boost(); }
         }
         if (b && b.progress >= 1) r.left = 0;
         break;
@@ -509,7 +513,10 @@ export class Sim {
 
   // ---- autonomous construction (the player only nudges needs, never places buildings) ----
   planConstruction() {
-    if (this.buildings.some((b) => b.progress < 1)) return; // one site at a time
+    const open = this.buildings.filter((b) => b.progress < 1);
+    const surplus = this.res.wood > 250 && this.res.stone > 150;
+    if (open.length >= (surplus ? 2 : 1)) return; // one site at a time (a second, luxury-only site when stock piles up)
+    const luxuryOnly = open.length > 0;
     const pop = this.alive.length;
     const wants: { kind: BuildingKind; why: string }[] = [];
     if (this.buildings.filter((b) => b.kind === 'house').length * CAP.house < pop + (this.avgMood > 55 && this.res.food > 30 ? 2 : 0)) wants.push({ kind: 'house', why: 'needHouse' });
@@ -520,6 +527,12 @@ export class Sim {
     if (t >= 1 && this.count('well') < 1 + (t >= 2 ? 1 : 0) + (t >= 3 ? 1 : 0)) wants.push({ kind: 'well', why: 'grow' });
     if (t >= 2 && this.count('smithy') < t - 0) wants.push({ kind: 'smithy', why: 'grow' });
     if (t >= 1 && this.count('tower') < t + 1) wants.push({ kind: 'tower', why: 'grow' });
+    // surplus sinks: only when stock piles up, after the essentials
+    const essential = (!luxuryOnly && wants.length > 0) || this.buildings.filter((b) => b.kind === 'house').length * CAP.house < pop + 3; // keep housing ahead of luxuries
+    if (!essential && t >= 2 && this.count('market', false) < 1 && this.res.wood > 70) wants.push({ kind: 'market', why: 'grow' });
+    if (!essential && t >= 2 && this.count('tavern', false) < (t >= 3 ? 2 : 1) && this.res.wood > 90) wants.push({ kind: 'tavern', why: 'grow' });
+    if (!essential && t >= 3 && this.count('chapel', false) < 1 && this.res.stone > 90) wants.push({ kind: 'chapel', why: 'grow' });
+    if (luxuryOnly) wants.splice(0, wants.length, ...wants.filter((w) => w.kind === 'market' || w.kind === 'tavern' || w.kind === 'chapel'));
     for (const w of wants) {
       const c = COST[w.kind];
       if ((c.wood ?? 0) > this.res.wood || (c.stone ?? 0) > this.res.stone) continue;
@@ -533,7 +546,8 @@ export class Sim {
   }
   private findSite(kind: BuildingKind): [number, number] | null {
     for (let i = 0; i < 60; i++) {
-      const a = this.rng.range(0, 6.28), rad = this.rng.range(6.5, VILLAGE_R - 1);
+      const lux = kind === 'market' || kind === 'tavern' || kind === 'chapel';
+      const a = this.rng.range(0, 6.28), rad = lux ? this.rng.range(VILLAGE_R - 6, VILLAGE_R + 3) : this.rng.range(6.5, VILLAGE_R - 1);
       let x = Math.cos(a) * rad, z = Math.sin(a) * rad;
       const want: MarkKind = kind === 'house' ? 'home' : 'work';
       const mk = this.marks.filter((m) => m.kind === want);
@@ -548,7 +562,7 @@ export class Sim {
   save(): SaveData { return { v: 2, seed: this.seed, simTime: this.time, name: this.name, res: this.res, residents: this.residents, buildings: this.buildings, nextB: this.nextB, influence: this.influence, policy: this.policy, cd: this.cd, marks: this.marks, auto: this.auto, festival: this.festival, raidNext: this.nextRaid, damaged: this.damaged, fear: this.fear, tierMax: this.tierMax, chron: this.chron, cf: [...this.cflags], nextVisit: this.nextVisit, eco: this.eco.map((n) => n.v), ecoX: this.eco.map((n) => (n.ex ? 1 : 0)) }; }
   load(d: SaveData) {
     this.res = d.res; this.residents = d.residents; this.buildings = d.buildings; this.nextB = d.nextB; this.time = d.simTime; if (d.influence !== undefined) this.influence = d.influence; if (d.policy) this.policy = d.policy; if (d.cd) this.cd = d.cd; this.festival = d.festival ?? 0; if (d.auto) this.auto = d.auto; this.marks = d.marks ?? []; if (d.raidNext) this.nextRaid = d.raidNext; this.damaged = d.damaged ?? 0; this.fear = d.fear ?? 0; this.tierMax = d.tierMax ?? 0; if (d.eco && d.eco.length === this.eco.length) { this.eco.forEach((n, i) => { n.v = d.eco![i]; n.ex = !!d.ecoX?.[i]; n.by = -1; n.take = 0; this.ecoShow(n, true); }); } for (const r of this.residents) r.node = undefined; if (d.chron) { this.chron = d.chron; this.cflags = new Set(d.cf ?? []); } this.nextVisit = d.nextVisit ?? this.time + 4 * DAY_SECONDS; this.policy = Object.assign({ alert: 1, evac: false, protect: null }, this.policy) as Policy;
-    this.rng = makeRng(this.seed ^ Math.floor(this.time * 10));
+    this.rng = makeRng(this.seed ^ Math.floor(this.time * 10)); this.moodBoost = this.boost();
     for (const r of this.residents) { r.px = r.x; r.pz = r.z; }
   }
 }

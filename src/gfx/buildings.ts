@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { bake, box, cyl, gable, glowMat, M, Piece, sph, sharedMat } from './bake';
 import { Rng } from '../rng';
 
-export type BuildingKind = 'house' | 'farm' | 'store' | 'smithy' | 'well' | 'tower';
-export const KINDS: BuildingKind[] = ['house', 'farm', 'store', 'smithy', 'well', 'tower'];
-export const FOOTPRINT: Record<BuildingKind, number> = { house: 2.4, farm: 3.2, store: 2.8, smithy: 2.8, well: 2.2, tower: 1.8 };
+export type BuildingKind = 'house' | 'farm' | 'store' | 'smithy' | 'well' | 'tower' | 'tavern' | 'market' | 'chapel';
+export const KINDS: BuildingKind[] = ['house', 'farm', 'store', 'smithy', 'well', 'tower', 'tavern', 'market', 'chapel'];
+export const FOOTPRINT: Record<BuildingKind, number> = { house: 2.4, farm: 3.2, store: 2.8, smithy: 2.8, well: 2.2, tower: 1.8, tavern: 3.2, market: 3.4, chapel: 3.0 };
 
 const PLASTER = [0xe9dcc0, 0xdccdae, 0xe5d3b2, 0xd9c7a4, 0xe8e0cc];
 const ROOF = [0xb4553d, 0xa24a37, 0x8e5a3c, 0x6f6a62, 0xc08a4a];
@@ -166,7 +166,73 @@ function tower(rng: Rng): Piece[] {
   return p;
 }
 
-const builders: Record<BuildingKind, (r: Rng) => Piece[]> = { house, farm, store, smithy, well, tower };
+
+function tavern(rng: Rng): Piece[] {
+  const w = 3.2, d = 3.0, h1 = 1.7, h2 = 1.3;
+  const p: Piece[] = [];
+  const roof = rng.pick([0x8e4a38, 0x6f4a3a]);
+  p.push({ g: box(w + 0.2, 0.3, d + 0.2), c: STONE, m: M(0, 0.15, 0) });
+  p.push({ g: box(w, h1, d), c: 0xe2d2b0, m: M(0, 0.3 + h1 / 2, 0) });
+  p.push({ g: box(w + 0.25, h2, d + 0.25), c: 0xd8c39a, m: M(0, 0.3 + h1 + h2 / 2, 0) });
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.push({ g: box(0.16, h1 + h2, 0.16), c: WOOD, m: M(sx * w / 2, 0.3 + (h1 + h2) / 2, sz * d / 2) });
+  p.push({ g: box(w + 0.3, 0.12, d + 0.3), c: WOOD, m: M(0, 0.3 + h1, 0) });
+  const rh = 1.3, top = 0.3 + h1 + h2;
+  p.push({ g: gable(w + 0.8, d + 0.7, rh), c: roof, m: M(0, top, 0) });
+  p.push({ g: box(0.14, 0.1, d + 0.75), c: WOOD_D, m: M(0, top + rh + 0.02, 0) });
+  p.push({ g: box(0.9, 1.35, 0.1), c: WOOD_D, m: M(0, 0.3 + 0.68, d / 2 + 0.02) });
+  p.push({ g: box(0.8, 1.25, 0.11), c: 0x7a4a2a, m: M(0, 0.3 + 0.63, d / 2 + 0.03) });
+  window_(p, -1.05, 1.5, d / 2 + 0.03, 0); window_(p, 1.05, 1.5, d / 2 + 0.03, 0);
+  window_(p, -0.8, 2.75, d / 2 + 0.15, 0); window_(p, 0.8, 2.75, d / 2 + 0.15, 0);
+  p.push({ g: box(0.05, 0.05, 0.7), c: 0x33302d, m: M(1.55, 2.2, d / 2 + 0.45) });
+  p.push({ g: box(0.5, 0.4, 0.05), c: 0xd0a040, m: M(1.55, 1.95, d / 2 + 0.8) });
+  for (let i = 0; i < 2; i++) p.push({ g: cyl(0.27, 0.25, 0.6, 12), c: 0x7a5232, m: M(-w / 2 - 0.5, 0.3, -0.5 + i * 0.65) });
+  p.push({ g: box(1.2, 0.08, 0.5), c: WOOD, m: M(w / 2 + 0.7, 0.55, 0.6) });
+  p.push({ g: box(1.0, 0.04, 0.2), c: WOOD_D, m: M(w / 2 + 0.7, 0.3, 1.0) });
+  chimney(p, w * 0.3, top + 0.35, -d * 0.2, 1.0);
+  return p;
+}
+
+function market(rng: Rng): Piece[] {
+  const p: Piece[] = [];
+  const cols = [[0xc0392b, 0xefe6d2], [0x2f6fa0, 0xefe6d2], [0x3a8a4a, 0xefe6d2]][rng.int(0, 2)];
+  const w = 3.2, d = 2.4;
+  p.push({ g: box(w + 1.0, 0.1, d + 1.6), c: 0xa8a090, m: M(0, 0.05, 0.3) });
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.push({ g: box(0.13, 2.1, 0.13), c: WOOD, m: M(sx * w / 2, 1.1, sz * d / 2) });
+  for (let i = 0; i < 8; i++) p.push({ g: box(w / 8 + 0.02, 0.07, d + 0.9), c: cols[i % 2], m: M(-w / 2 + (i + 0.5) * w / 8, 2.15 - Math.abs(i - 3.5) * 0.0, 0.0, 1, 1, 1, 0, 0, 0) });
+  p.push({ g: box(w + 0.1, 0.5, 0.06), c: cols[0], m: M(0, 1.95, d / 2 + 0.45) });
+  p.push({ g: box(w - 0.3, 0.12, 0.7), c: WOOD, m: M(0, 0.8, d / 2 - 0.3) });
+  p.push({ g: box(w - 0.3, 0.7, 0.6), c: WOOD_D, m: M(0, 0.45, d / 2 - 0.3) });
+  const goods = [0xd8b85a, 0xc0392b, 0x7aa84a, 0xe08a3a];
+  for (let i = 0; i < 4; i++) p.push({ g: sph(0.2, 8, 6), c: goods[i], m: M(-1.0 + i * 0.66, 1.0, d / 2 - 0.3) });
+  for (let i = 0; i < 3; i++) p.push({ g: box(0.5, 0.5, 0.5), c: 0x9a6f40, m: M(-w / 2 + 0.3 + i * 0.6, 0.3, -d / 2 + 0.3, 1, 1, 1, 0, i * 0.3, 0) });
+  p.push({ g: cyl(0.3, 0.27, 0.65, 12), c: 0x7a5232, m: M(w / 2 + 0.2, 0.33, -0.2) });
+  return p;
+}
+
+function chapel(rng: Rng): Piece[] {
+  const p: Piece[] = [];
+  const w = 2.6, d = 3.6, h = 2.1;
+  p.push({ g: box(w + 0.3, 0.35, d + 0.3), c: STONE_D, m: M(0, 0.175, 0) });
+  for (let i = 0; i < 7; i++) p.push({ g: box(w - (i % 2) * 0.02, 0.3, d - (i % 2) * 0.02), c: i % 2 ? 0xd2cdc0 : 0xc8c2b4, m: M(0, 0.35 + 0.15 + i * 0.3, 0) });
+  const rh = 1.5;
+  p.push({ g: gable(w + 0.6, d + 0.6, rh), c: 0x5f6870, m: M(0, 0.35 + h, 0) });
+  p.push({ g: box(0.14, 0.1, d + 0.65), c: WOOD_D, m: M(0, 0.35 + h + rh + 0.02, 0) });
+  const tx = 0, tz = -d / 2 + 0.5, th = 2.2;
+  p.push({ g: box(1.0, th, 1.0), c: 0xd2cdc0, m: M(tx, 0.35 + h + th / 2 - 0.3, tz) });
+  const cone = new THREE.ConeGeometry(0.85, 1.3, 4);
+  p.push({ g: cone, c: 0x5f6870, m: M(tx, 0.35 + h + th - 0.3 + 0.65, tz, 1, 1, 1, 0, Math.PI / 4, 0) });
+  p.push({ g: box(0.06, 0.5, 0.06), c: 0xc8a050, m: M(tx, 0.35 + h + th + 0.7, tz) });
+  p.push({ g: box(0.32, 0.06, 0.06), c: 0xc8a050, m: M(tx, 0.35 + h + th + 0.82, tz) });
+  p.push({ g: box(0.3, 0.5, 0.06), c: 0x1a1816, m: M(0, 0.35 + h + th - 0.7, tz + 0.51) });
+  p.push({ g: box(0.9, 1.4, 0.1), c: WOOD_D, m: M(0, 0.35 + 0.7, d / 2 + 0.02) });
+  p.push({ g: box(0.8, 1.3, 0.11), c: 0x7a4a2a, m: M(0, 0.35 + 0.65, d / 2 + 0.03) });
+  p.push({ g: sph(0.32, 10, 8), c: 0x6a8fb0, m: M(0, 1.9, d / 2 + 0.03, 1, 1.4, 0.2) });
+  for (const s of [-1, 1]) { window_(p, s * (w / 2 + 0.03), 1.4, -0.3, s * Math.PI / 2); window_(p, s * (w / 2 + 0.03), 1.4, 0.9, s * Math.PI / 2); }
+  void rng;
+  return p;
+}
+
+const builders: Record<BuildingKind, (r: Rng) => Piece[]> = { house, farm, store, smithy, well, tower, tavern, market, chapel };
 
 export function makeBuilding(kind: BuildingKind, rng: Rng): THREE.Mesh {
   const mesh = new THREE.Mesh(bake(builders[kind](rng)), sharedMat);

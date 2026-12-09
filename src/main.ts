@@ -181,6 +181,8 @@ function addBuildingProps() {
     else if (b.kind === 'house') { put('wine_barrel_01', 0.8, 2.2, 1.6); }
     else if (b.kind === 'smithy') { put('wooden_crate_01', 0.7, 2.6, 0.8); put('wooden_bucket_01', 0.45, 2.3, -0.6); }
     else if (b.kind === 'tower') { put('cannon_01', 0.9, 2.4, 1.5); }
+    else if (b.kind === 'tavern') { put('wooden_barrels_01_barrel01', 0.9, -2.3, 0.8); put('wine_barrel_01', 0.8, 2.4, 1.2); }
+    else if (b.kind === 'market') { put('wicker_basket_01', 0.5, 2.3, 0.9); put('wooden_crate_02', 0.6, -2.4, 0.6); }
     else if (b.kind === 'well') { put('wooden_bucket_01', 0.45, 1.5, 0.8); }
   }
 }
