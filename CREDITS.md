@@ -9,3 +9,6 @@ Models and textures in `public/wf/` come from https://github.com/sigco3111/wild-
 
 ## Resident figures (wild-fields-1648-ko code)
 `src/gfx/wfpeople.ts` is ported from `src/r_units.js` of https://github.com/sigco3111/wild-fields-1648-ko (MIT; fork of 0xInsiderhq/wild-fields-1648, MIT): modelled body parts with vertex-painted tint masks, the cloth shader, the two-bone IK rig, and the chop/pick/sickle/hammer/walk/idle animation. Adapted here for three r170 and Villagium's simulation (role looks, colour handling, action mapping).
+
+## Inspiration (no code or assets copied)
+- Time-of-day palette and ground-cover density ideas were informed by VIBEVILLE Remake by MakerJackie (MIT, https://github.com/makerjackie/vibeville-remake), itself an unofficial remake of VIBEVILLE by Danny Postma. No code, images or reference frames from either project are included in Villagium.

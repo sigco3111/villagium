@@ -138,6 +138,29 @@ export class Terrain {
       im.count = k;
       this.group.add(im);
     }
+    this.groundCover(rng);
     void cap;
+  }
+  /** decorative undergrowth (no sim nodes): grass tufts and meadow flowers, 2 instanced draws */
+  private groundCover(rng: ReturnType<typeof makeRng>) {
+    const tuft: Piece[] = [-0.12, 0, 0.12].map((o, i) => ({ g: new THREE.ConeGeometry(0.05, 0.42 + i * 0.06, 4), c: [0x7fae4e, 0x93bd5a, 0x6c9a44][i], m: M(o * 1.2, 0.2, o * 0.6, 1, 1, 1) }));
+    const flower: Piece[] = [
+      { g: cyl(0.012, 0.012, 0.3, 4), c: 0x5f8f3e, m: M(0, 0.15, 0) }, { g: sph(0.07, 6, 5), c: 0xf2d36b, m: M(0, 0.32, 0) },
+      { g: cyl(0.012, 0.012, 0.24, 4), c: 0x5f8f3e, m: M(0.15, 0.12, 0.08) }, { g: sph(0.06, 6, 5), c: 0xe8e6f2, m: M(0.15, 0.26, 0.08) },
+      { g: cyl(0.012, 0.012, 0.26, 4), c: 0x5f8f3e, m: M(-0.12, 0.13, 0.1) }, { g: sph(0.06, 6, 5), c: 0xd8788a, m: M(-0.12, 0.28, 0.1) },
+    ];
+    const dummy = new THREE.Object3D();
+    for (const [pcs, n, sc] of [[tuft, 900, [0.8, 1.6]], [flower, 260, [0.9, 1.5]]] as const) {
+      const im = new THREE.InstancedMesh(bake(pcs as Piece[]), sharedMat, n); im.receiveShadow = true;
+      let k = 0, guard = 0;
+      while (k < n && guard++ < n * 30) {
+        const a = rng.range(0, Math.PI * 2), r = Math.sqrt(rng.next()) * ISLAND_R * 0.95;
+        const x = Math.cos(a) * r, z = Math.sin(a) * r, h = this.heightAt(x, z);
+        if (h < 0.45 || h > 3.6 || r < VILLAGE_R + 0.8) continue;
+        if (pcs === flower && fbm(x / 6, z / 6, this.seed + 11, 2) < 0.55) continue; // flowers in patches
+        const s = rng.range(sc[0], sc[1]); dummy.position.set(x, h - 0.02, z); dummy.rotation.set(0, rng.range(0, 6.28), 0); dummy.scale.set(s, s, s); dummy.updateMatrix(); im.setMatrixAt(k++, dummy.matrix);
+      }
+      im.count = k; this.group.add(im);
+    }
   }
 }

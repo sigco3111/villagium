@@ -2,15 +2,15 @@ import * as THREE from 'three';
 
 type Key = { h: number; sky: number; sun: number; sunI: number; hemiI: number; fog: number };
 const KEYS: Key[] = [
-  { h: 0, sky: 0x0e1730, sun: 0x8fa6ff, sunI: 0.5, hemiI: 0.85, fog: 0x0e1730 },
-  { h: 5, sky: 0x1a2342, sun: 0x9db0ff, sunI: 0.5, hemiI: 0.85, fog: 0x1a2342 },
+  { h: 0, sky: 0x1d2a46, sun: 0xa8bff0, sunI: 0.62, hemiI: 0.95, fog: 0x253250 },
+  { h: 5, sky: 0x27345a, sun: 0xa8bff0, sunI: 0.62, hemiI: 0.95, fog: 0x2e3c60 },
   { h: 6.5, sky: 0xf0a878, sun: 0xffb27a, sunI: 1.0, hemiI: 0.5, fog: 0xe9b890 },
   { h: 9, sky: 0x9cd0ee, sun: 0xfff1d6, sunI: 2.2, hemiI: 0.75, fog: 0xbfdcec },
   { h: 15, sky: 0x93c9ea, sun: 0xfff1d6, sunI: 2.2, hemiI: 0.75, fog: 0xbcd9ea },
   { h: 18, sky: 0xf0b07a, sun: 0xff9a5a, sunI: 1.3, hemiI: 0.55, fog: 0xe7b28a },
   { h: 19.5, sky: 0x4a3f66, sun: 0xff8a6a, sunI: 0.4, hemiI: 0.5, fog: 0x4a3f66 },
-  { h: 21, sky: 0x141b36, sun: 0x8fa6ff, sunI: 0.5, hemiI: 0.85, fog: 0x141b36 },
-  { h: 24, sky: 0x0e1730, sun: 0x8fa6ff, sunI: 0.5, hemiI: 0.85, fog: 0x0e1730 },
+  { h: 21, sky: 0x222f50, sun: 0xa8bff0, sunI: 0.62, hemiI: 0.95, fog: 0x2a3858 },
+  { h: 24, sky: 0x1d2a46, sun: 0xa8bff0, sunI: 0.62, hemiI: 0.95, fog: 0x253250 },
 ];
 
 export class Sky {
