@@ -341,7 +341,7 @@ function chronLine(c: { d: number; k: string; a?: number; b?: number }): string 
 }
 function renderChron(force = false) {
   const el = $('chron'), d = t(lang);
-  $('btn-chr').innerHTML = `<span class="ic">📜</span><span class="bt">${d.chronBtn}</span>`;
+  $('btn-chr').innerHTML = `<span class="ic">☰</span><span class="bt">${d.chronBtn}</span>`;
   el.hidden = !chronOpen || inSample; if (el.hidden) { chronSig = ''; return; }
   const sig = lang + sim.chron.length + (sim.chron[sim.chron.length - 1]?.k ?? ''); if (!force && sig === chronSig) return; chronSig = sig;
   const rows = sim.chron.slice().reverse().map((c) => `<div class="ce"><b>${c.d}${lang === 'ko' ? '일' : 'd'}</b><span>${chronLine(c)}</span></div>`).join('');
