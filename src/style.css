@@ -45,3 +45,12 @@ button[aria-pressed="true"] { border-color: var(--brass); color: var(--brass); }
 @media (max-width: 520px) { body.iv-open #panel { display: none; } }
 
 @media (max-width: 520px) { #rot-l, #rot-r { display: none; } }
+
+.bbtn { pointer-events: auto; font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); padding: 10px 12px; min-height: 40px; }
+#chron { position: fixed; left: 10px; bottom: 64px; width: min(340px, calc(100vw - 20px)); max-height: 42vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); padding: 8px 10px; font-size: 12px; pointer-events: auto; line-height: 1.45; }
+#chron h3 { margin: 0 0 4px; font-size: 13px; font-weight: 600; }
+#chron .ce { display: grid; grid-template-columns: 36px 1fr; gap: 6px; padding: 3px 0; border-top: 1px solid var(--line); }
+#chron .ce b { color: var(--brass); font-weight: 600; }
+body.iv-open #chron { display: none; }
+.bbtn .ic { display: none; }
+@media (max-width: 520px) { .bbtn .bt { display: none; } .bbtn .ic { display: inline; } .bbtn { padding: 10px 11px; } #chron { bottom: 62px; max-height: 36vh; } }

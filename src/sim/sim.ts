@@ -25,7 +25,7 @@ export type Bld = { id: number; kind: BuildingKind; x: number; z: number; ry: nu
 export type Resident = {
   id: number; nameIdx: number; role: Role; x: number; z: number; px: number; pz: number; tx: number; tz: number; heading: number;
   speed: number; moving: number; hunger: number; energy: number; mood: number; discontent: number;
-  act: Act; why: Why; gone?: boolean; visitUntil?: number; node?: number; hp?: number; target: number; left: number; arrived: boolean; home: number;
+  act: Act; why: Why; since?: number; gone?: boolean; visitUntil?: number; node?: number; hp?: number; target: number; left: number; arrived: boolean; home: number;
 };
 export type Focus = 'balanced' | 'food' | 'wood' | 'stone';
 export type Policy = { focus: Focus; foodTarget: number; rest: number; alert: 0 | 1 | 2; evac: boolean; protect: BuildingKind | null };
@@ -41,7 +41,8 @@ export const A6_COST = 40, A8_COST = 20, A6_CD = 3, A8_CD = 2;
 export const TIER_POP = [0, 8, 14, 20];
 export type ENode = { kind: 'tree' | 'rock' | 'bush'; x: number; z: number; v: number; ex: boolean; take: number; f: number; by: number; t: TNode };
 export const ROCK_MAX = 18, BUSH_MAX = 4, TREE_WOOD = 8;
-export type SaveData = { eco?: number[]; ecoX?: number[]; v: 2; tierMax?: number; nextVisit?: number; seed: number; simTime: number; name: string; res: Res; residents: Resident[]; buildings: Bld[]; nextB: number; influence?: number; policy?: Policy; cd?: { a6: number; a8: number }; marks?: Mark[]; auto?: Auto; festival?: number; raidNext?: number; damaged?: number; fear?: number };
+export type SaveData = { chron?: Chron[]; cf?: string[]; eco?: number[]; ecoX?: number[]; v: 2; tierMax?: number; nextVisit?: number; seed: number; simTime: number; name: string; res: Res; residents: Resident[]; buildings: Bld[]; nextB: number; influence?: number; policy?: Policy; cd?: { a6: number; a8: number }; marks?: Mark[]; auto?: Auto; festival?: number; raidNext?: number; damaged?: number; fear?: number };
+export type Chron = { d: number; k: string; a?: number; b?: number };
 export type SimEvent = { t: number; key: string; kind?: BuildingKind };
 
 export const CAP: Record<BuildingKind, number> = { house: 2, farm: 3, store: 2, smithy: 2, well: 4, tower: 1 };
@@ -56,6 +57,7 @@ const START_LAYOUT: { kind: BuildingKind; ang: number; r: number }[] = [
 ];
 
 export class Sim {
+  chron: Chron[] = []; private cflags = new Set<string>();
   seed: number; time = 0; residents: Resident[] = []; buildings: Bld[] = []; events: SimEvent[] = [];
   res: Res = { food: 45, wood: 55, stone: 18, tools: 4 };
   influence = 60; policy: Policy = { focus: 'balanced', foodTarget: 120, rest: 30, alert: 1, evac: false, protect: null };
@@ -78,7 +80,7 @@ export class Sim {
         speed: role === 'elder' ? 0.9 : role === 'child' ? 1.6 : 1.3, moving: 0, hunger: this.rng.range(10, 50), energy: this.rng.range(60, 100), mood: this.rng.range(55, 75), discontent: 0,
         act: 'wander', why: 'nothing', target: 0, left: 0, arrived: true, home: 0 });
     });
-    this.assignHomes();
+    this.assignHomes(); this.story('founded');
     for (const t of terrain.nodes) this.eco.push({ kind: t.kind, x: t.x, z: t.z, v: t.kind === 'tree' ? (t.dormant ? -1 : 1) : t.kind === 'rock' ? ROCK_MAX : BUSH_MAX, ex: false, take: 0, f: t.dormant ? 0 : 1, by: -1, t });
     this.treeBase = Math.max(1, this.eco.filter((n) => n.kind === 'tree' && n.v >= 1).length);
   }
@@ -174,7 +176,7 @@ export class Sim {
     if (R.stage === 'none') {
       if (this.time >= this.nextRaid && this.alive.length < 7) this.nextRaid = this.time + DAY_SECONDS; // a tiny hamlet is not worth raiding yet
       else if (this.time >= this.nextRaid) {
-        R.stage = 'warn'; R.t = [30, 55, 85][this.policy.alert]; R.size = Math.max(1, Math.min(3 + Math.floor(this.gameDay / 4), 1 + Math.floor(this.alive.length / 4))); this.log('raidWarn');
+        R.stage = 'warn'; R.t = [30, 55, 85][this.policy.alert]; R.size = Math.max(1, Math.min(3 + Math.floor(this.gameDay / 4), 1 + Math.floor(this.alive.length / 4))); this.log('raidWarn'); this.story('raidFirst', undefined, R.size, 'raidFirst');
         for (const r of this.alive) r.left = 0;
       }
       return;
@@ -222,17 +224,17 @@ export class Sim {
         if (dd < 1.9) {
           const dmg = r.role === 'guard' ? 11 : this.combatant(r) ? 5 : 0;
           rd.hp -= dmg * (1 + this.policy.alert * 0.15) * TICK;
-          if (rd.state === 'in' || dmg > 0) { r.hp -= 5 * TICK; if (r.hp <= 0) { r.gone = true; this.release(r); this.log('died'); this.fear += 1; this.assignHomes(); } }
+          if (rd.state === 'in' || dmg > 0) { r.hp -= 5 * TICK; if (r.hp <= 0) { r.gone = true; this.release(r); this.log('died'); this.story('died', r.nameIdx); this.fear += 1; this.assignHomes(); } }
         }
       }
     }
     R.raiders = R.raiders.filter((rd) => rd.hp > 0);
     if (!anyIn || R.raiders.length === 0) {
-      const lost = this.damaged > 0;
+      const lost = this.damaged > 0; const nRaid = Math.max(1, R.size);
       R.stage = 'none'; R.raiders = []; this.policy.evac = false;
       this.nextRaid = this.time + this.rng.range(6, 9) * DAY_SECONDS;
-      if (lost) { this.fear += 2; for (const r of this.alive) r.discontent = Math.min(99, r.discontent + 12 * Math.min(this.fear, 5) / 2); this.log('raidLoss'); }
-      else { for (const r of this.alive) r.mood = Math.min(100, r.mood + 12); this.log('raidWin'); }
+      if (lost) { this.fear += 2; for (const r of this.alive) r.discontent = Math.min(99, r.discontent + 12 * Math.min(this.fear, 5) / 2); this.log('raidLoss'); this.story('raidLoss', undefined, nRaid); }
+      else { for (const r of this.alive) r.mood = Math.min(100, r.mood + 12); this.log('raidWin'); this.story('raidWin', undefined, nRaid); const hurt = this.alive.filter((r) => r.hp !== undefined && r.hp < 100 && this.combatant(r)).sort((a, b) => (a.hp ?? 100) - (b.hp ?? 100))[0]; if (hurt) this.story('hero', hurt.nameIdx); }
       for (const r of this.alive) r.left = 0;
     }
   }
@@ -256,13 +258,14 @@ export class Sim {
     const role = roles[this.rng.int(0, roles.length - 1)]; const a = this.rng.range(0, 6.28), rad = VILLAGE_R + 6;
     const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
     this.residents.push({ id: this.residents.length, nameIdx: this.rng.int(0, 29), role, x, z, px: x, pz: z, tx: x, tz: z, heading: 0, speed: 1.3, moving: 0, hunger: 30, energy: 80, mood: 65, discontent: 0, act: 'wander', why: 'nothing', target: 0, left: 0, arrived: true, home: 0 });
-    this.assignHomes(); this.log('migrant');
+    this.residents[this.residents.length - 1].since = this.gameDay; this.story('arrive', this.residents[this.residents.length - 1].nameIdx, undefined, 'arrive'); this.assignHomes(); this.log('migrant');
   }
   /** trade / visitor event: a traveller stays for about a day, then leaves */
   private visit() {
     const a = this.rng.range(0, 6.28), rad = VILLAGE_R + 6, x = Math.cos(a) * rad, z = Math.sin(a) * rad;
     const kind = this.rng.next() < 0.6 ? 'trader' : 'bard';
     this.residents.push({ id: this.residents.length, nameIdx: this.rng.int(0, 29), role: 'merchant', x, z, px: x, pz: z, tx: 0, tz: 0, heading: 0, speed: 1.4, moving: 0, hunger: 20, energy: 90, mood: 80, discontent: 0, act: 'trade', why: 'job', target: 0, left: 0, arrived: false, home: 0, visitUntil: this.time + DAY_SECONDS });
+    this.story(kind, this.residents[this.residents.length - 1].nameIdx);
     if (kind === 'trader') {
       if (this.res.wood > 70) { this.res.wood -= 30; this.res.food += 25; this.res.tools += 4; this.log('tradeWood'); }
       else if (this.res.stone > 50) { this.res.stone -= 25; this.res.food += 20; this.res.tools += 3; this.log('tradeStone'); }
@@ -281,6 +284,11 @@ export class Sim {
     }
   }
   bld(id: number) { return this.buildings.find((b) => b.id === id); }
+  /** Village chronicle: short lines that tell the story. Never touches the rng. */
+  private story(k: string, a?: number, b?: number, once?: string) {
+    if (once) { if (this.cflags.has(once)) return; this.cflags.add(once); }
+    this.chron.push({ d: this.gameDay, k, a, b }); if (this.chron.length > 150) this.chron.shift();
+  }
   private log(key: string, kind?: BuildingKind) { this.events.push({ t: this.time, key, kind }); if (this.events.length > 30) this.events.shift(); }
 
   advance(dt: number, speed: number): number {
@@ -297,12 +305,12 @@ export class Sim {
     for (const r of this.residents) if (!r.gone) this.stepResident(r);
     if (this.time >= this.nextCrisis) {
       this.nextCrisis = this.time + this.rng.range(5, 8) * DAY_SECONDS;
-      this.blight = 2 * DAY_SECONDS; this.res.food *= 0.6; this.log('blight');
+      this.blight = 2 * DAY_SECONDS; this.res.food *= 0.6; this.log('blight'); this.story('blight');
     }
     if (this.blight > 0) this.blight -= TICK;
     this.stepRaid();
     this.ecoT -= TICK; if (this.ecoT <= 0) { this.ecoT = 1; this.stepEco(); }
-    { const n = this.alive.filter((r) => r.visitUntil === undefined).length; let k = 0; for (let i = 1; i < 4; i++) if (n >= TIER_POP[i]) k = i; if (k > this.tierMax) { this.tierMax = k; this.log('tierUp'); } }
+    { const n = this.alive.filter((r) => r.visitUntil === undefined).length; let k = 0; for (let i = 1; i < 4; i++) if (n >= TIER_POP[i]) k = i; if (k > this.tierMax) { this.tierMax = k; this.log('tierUp'); this.story('tierUp', undefined, k); } for (const m of [8, 10, 15, 20, 25, 30, 40]) if (n >= m) this.story('pop', undefined, m, 'pop' + m); const sy = Math.floor((this.gameDay - 1) / 8), sk = 'ss' + sy; if (sy > 0) this.story('season', this.season, Math.floor(sy / 4) + 1, sk); }
     for (const r of this.residents) if (!r.gone && r.visitUntil !== undefined && this.time >= r.visitUntil) { r.gone = true; this.log('visitorBye'); }
     if (this.time >= this.nextVisit) {
       this.nextVisit = this.time + this.rng.range(3, 5) * DAY_SECONDS;
@@ -341,7 +349,7 @@ export class Sim {
     target += (this.marks.some((m) => m.kind === 'rest' && Math.hypot(r.x - m.x, r.z - m.z) < 8) ? 4 : 0) + (this.marks.some((m) => m.kind === 'home' && Math.hypot(r.x - m.x, r.z - m.z) < 8) ? 2 : 0) + (this.policy.rest - 30) * 0.12 + (this.festival > 0 ? 10 : 0);
     r.mood += (target - r.mood) * 0.01 * TICK * 10 * 0.1;
     r.discontent = r.mood < 38 ? Math.min(100, r.discontent + 0.5 * TICK) : Math.max(0, r.discontent - 0.3 * TICK);
-    if (r.discontent >= 100) { r.gone = true; this.release(r); this.log('left'); this.assignHomes(); return; }
+    if (r.discontent >= 100) { r.gone = true; this.release(r); this.log('left'); this.story('left', r.nameIdx); this.assignHomes(); return; }
 
     r.px = r.x; r.pz = r.z;
     // move toward target
@@ -387,7 +395,7 @@ export class Sim {
         const b = this.bld(r.target);
         if (b && b.progress < 1) {
           b.progress = Math.min(1, b.progress + (0.012 * GROWTH * q) / BUILD_WORK[b.kind]);
-          if (b.progress >= 1) { this.log('built', b.kind); this.assignHomes(); }
+          if (b.progress >= 1) { this.log('built', b.kind); this.story('built_' + b.kind, undefined, undefined, 'built_' + b.kind); const hc = this.count('house'); if (b.kind === 'house' && hc >= 5 && hc % 5 === 0) this.story('houses', undefined, hc, 'houses' + hc); this.assignHomes(); }
         }
         if (b && b.progress >= 1) r.left = 0;
         break;
@@ -537,9 +545,9 @@ export class Sim {
     }
     return null;
   }
-  save(): SaveData { return { v: 2, seed: this.seed, simTime: this.time, name: this.name, res: this.res, residents: this.residents, buildings: this.buildings, nextB: this.nextB, influence: this.influence, policy: this.policy, cd: this.cd, marks: this.marks, auto: this.auto, festival: this.festival, raidNext: this.nextRaid, damaged: this.damaged, fear: this.fear, tierMax: this.tierMax, nextVisit: this.nextVisit, eco: this.eco.map((n) => n.v), ecoX: this.eco.map((n) => (n.ex ? 1 : 0)) }; }
+  save(): SaveData { return { v: 2, seed: this.seed, simTime: this.time, name: this.name, res: this.res, residents: this.residents, buildings: this.buildings, nextB: this.nextB, influence: this.influence, policy: this.policy, cd: this.cd, marks: this.marks, auto: this.auto, festival: this.festival, raidNext: this.nextRaid, damaged: this.damaged, fear: this.fear, tierMax: this.tierMax, chron: this.chron, cf: [...this.cflags], nextVisit: this.nextVisit, eco: this.eco.map((n) => n.v), ecoX: this.eco.map((n) => (n.ex ? 1 : 0)) }; }
   load(d: SaveData) {
-    this.res = d.res; this.residents = d.residents; this.buildings = d.buildings; this.nextB = d.nextB; this.time = d.simTime; if (d.influence !== undefined) this.influence = d.influence; if (d.policy) this.policy = d.policy; if (d.cd) this.cd = d.cd; this.festival = d.festival ?? 0; if (d.auto) this.auto = d.auto; this.marks = d.marks ?? []; if (d.raidNext) this.nextRaid = d.raidNext; this.damaged = d.damaged ?? 0; this.fear = d.fear ?? 0; this.tierMax = d.tierMax ?? 0; if (d.eco && d.eco.length === this.eco.length) { this.eco.forEach((n, i) => { n.v = d.eco![i]; n.ex = !!d.ecoX?.[i]; n.by = -1; n.take = 0; this.ecoShow(n, true); }); } for (const r of this.residents) r.node = undefined; this.nextVisit = d.nextVisit ?? this.time + 4 * DAY_SECONDS; this.policy = Object.assign({ alert: 1, evac: false, protect: null }, this.policy) as Policy;
+    this.res = d.res; this.residents = d.residents; this.buildings = d.buildings; this.nextB = d.nextB; this.time = d.simTime; if (d.influence !== undefined) this.influence = d.influence; if (d.policy) this.policy = d.policy; if (d.cd) this.cd = d.cd; this.festival = d.festival ?? 0; if (d.auto) this.auto = d.auto; this.marks = d.marks ?? []; if (d.raidNext) this.nextRaid = d.raidNext; this.damaged = d.damaged ?? 0; this.fear = d.fear ?? 0; this.tierMax = d.tierMax ?? 0; if (d.eco && d.eco.length === this.eco.length) { this.eco.forEach((n, i) => { n.v = d.eco![i]; n.ex = !!d.ecoX?.[i]; n.by = -1; n.take = 0; this.ecoShow(n, true); }); } for (const r of this.residents) r.node = undefined; if (d.chron) { this.chron = d.chron; this.cflags = new Set(d.cf ?? []); } this.nextVisit = d.nextVisit ?? this.time + 4 * DAY_SECONDS; this.policy = Object.assign({ alert: 1, evac: false, protect: null }, this.policy) as Policy;
     this.rng = makeRng(this.seed ^ Math.floor(this.time * 10));
     for (const r of this.residents) { r.px = r.x; r.pz = r.z; }
   }

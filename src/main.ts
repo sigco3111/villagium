@@ -226,7 +226,7 @@ if (qs.has('cam')) {
 const $ = (id: string) => document.getElementById(id)!;
 const speeds = [0, 1, 2, 4];
 function refreshUI() {
-  renderPanel(); $('btn-iv').style.display = inSample ? 'none' : ''; renderIv(true);
+  renderPanel(); $('btn-iv').style.display = inSample ? 'none' : ''; $('btn-chr').style.display = inSample ? 'none' : ''; renderChron(true); renderIv(true);
   const d = t(lang);
   document.documentElement.lang = lang;
   $('btn-view').textContent = inSample ? d.viewBack : d.view;
@@ -277,7 +277,7 @@ function renderPanel() {
   if (selected < 0 || inSample) { el.hidden = true; ring.visible = false; return; }
   const d = t(lang), r = sim.residents[selected];
   el.hidden = false;
-  el.innerHTML = `<h3>${NAMES[lang][r.nameIdx]}</h3><div class="sub">${ROLE_LABEL[lang][r.role]}${r.home === 0 ? ' · ' + d.homeless : ''}</div>` +
+  el.innerHTML = `<h3>${NAMES[lang][r.nameIdx]}</h3><div class="sub">${ROLE_LABEL[lang][r.role]}${r.home === 0 ? ' · ' + d.homeless : ''}</div><div class="sub">${(d as any).traits[(r.id * 5 + r.nameIdx) % 6]} · ${lang === 'ko' ? `${r.since ?? 1}${d.since}` : `${d.since} ${r.since ?? 1}`}</div>` +
     bar(d.needs.hunger, r.hunger, true) + bar(d.needs.energy, r.energy) + bar(d.needs.mood, r.mood) + bar(d.needs.disc + ' · ' + (d as any).stages[r.discontent < 15 ? 0 : r.discontent < 50 ? 1 : r.discontent < 80 ? 2 : 3], r.discontent) +
     `<div class="why">${d.acts[r.act]} · ${d.why[r.why]}</div>`;
 }
@@ -329,15 +329,30 @@ function rotateView(a: number) { const o = camera.position.clone().sub(controls.
 addEventListener('keydown', (e) => { if (!(e.target instanceof HTMLInputElement)) keys.add(e.code); });
 addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 for (const [id, v] of [['rot-l', -1], ['rot-r', 1]] as const) { const b = $(id); b.onpointerdown = () => { rotBtn = v; }; b.onpointerup = b.onpointerleave = b.onpointercancel = () => { if (rotBtn === v) rotBtn = 0; }; }
-const sndLabel = () => { const b = $('btn-snd'); b.textContent = soundOn ? (lang === 'ko' ? '🔊 소리 켜짐' : '🔊 Sound on') : (lang === 'ko' ? '🔇 소리 꺼짐' : '🔇 Sound off'); b.setAttribute('aria-pressed', String(soundOn)); };
+const sndLabel = () => { const b = $('btn-snd'); b.innerHTML = `<span class="ic">${soundOn ? '🔊' : '🔇'}</span><span class="bt"> ${soundOn ? (lang === 'ko' ? '소리 켜짐' : 'Sound on') : (lang === 'ko' ? '소리 꺼짐' : 'Sound off')}</span>`; b.setAttribute('aria-pressed', String(soundOn)); b.setAttribute('aria-label', soundOn ? 'sound on' : 'sound off'); };
 $('btn-snd').onclick = () => { setSound(!soundOn); sndLabel(); };
 sndLabel();
-$('btn-iv').onclick = () => { ivOpen = !ivOpen; renderIv(true); };
+$('btn-iv').onclick = () => { ivOpen = !ivOpen; if (ivOpen) chronOpen = false; renderChron(true); renderIv(true); };
+let chronOpen = qs.has('chron'), chronSig = '';
+function chronLine(c: { d: number; k: string; a?: number; b?: number }): string {
+  const d = t(lang), tpl = (d.chron as Record<string, string>)[c.k.startsWith('built_') ? 'built' : c.k] ?? c.k;
+  const kind = c.k.startsWith('built_') ? d.kinds[c.k.slice(6) as keyof typeof d.kinds] : '';
+  return tpl.replace('{n}', c.a !== undefined && c.k !== 'season' ? NAMES[lang][c.a] : '').replace('{b}', String(c.b ?? '')).replace('{t}', c.k === 'tierUp' ? d.tiers[c.b ?? 0] : '').replace('{s}', c.k === 'season' ? d.seasons[c.a ?? 0] : '').replace('{k}', kind);
+}
+function renderChron(force = false) {
+  const el = $('chron'), d = t(lang);
+  $('btn-chr').innerHTML = `<span class="ic">📜</span><span class="bt">${d.chronBtn}</span>`;
+  el.hidden = !chronOpen || inSample; if (el.hidden) { chronSig = ''; return; }
+  const sig = lang + sim.chron.length + (sim.chron[sim.chron.length - 1]?.k ?? ''); if (!force && sig === chronSig) return; chronSig = sig;
+  const rows = sim.chron.slice().reverse().map((c) => `<div class="ce"><b>${c.d}${lang === 'ko' ? '일' : 'd'}</b><span>${chronLine(c)}</span></div>`).join('');
+  el.innerHTML = `<h3>${d.chronTitle}</h3>${rows || `<div class="sub">${d.chronEmpty}</div>`}`;
+}
+$('btn-chr').onclick = () => { chronOpen = !chronOpen; if (chronOpen) { ivOpen = false; renderIv(true); } renderChron(true); };
 let lastEv = 0, toastT = 0;
 function updateHud() {
   const d = t(lang), rs = sim.res;
   $('resbar').innerHTML = (['food', 'wood', 'stone', 'tools'] as const).map((k) => `<span>${d.res[k]}<b>${Math.floor(rs[k])}</b></span>`).join('');
-  renderIv();
+  renderIv(); renderChron();
   { const vn = sim.name + ' · ' + d.tiers[sim.tier]; if ($('vname').textContent !== vn) $('vname').textContent = vn; }
   const ev = sim.events[sim.events.length - 1];
   if (ev && ev.t !== lastEv) { lastEv = ev.t; cue(ev.key); $('toast').textContent = `${ev.kind ? d.kinds[ev.kind] + ' ' : ''}${d.ev[ev.key as keyof typeof d.ev] ?? ev.key}`; $('toast').classList.add('on'); toastT = 4; }
