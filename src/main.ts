@@ -150,7 +150,15 @@ function syncRoads() {
   }
   if (lamps) village.remove(lamps); const g = new THREE.BufferGeometry().setFromPoints(lampPos); lamps = new THREE.Points(g, lampMat); lamps.frustumCulled = false; village.add(lamps);
 }
-syncBuildings(); syncRoads();
+// memorial stones for residents who fell
+const graveMat = new THREE.MeshLambertMaterial({ color: 0xb9b6ad }); const graveGeo = new THREE.BoxGeometry(0.5, 0.9, 0.18);
+const graveMeshes: THREE.Mesh[] = [];
+function syncGraves() {
+  if (graveMeshes.length === sim.graves.length) return;
+  for (const g of graveMeshes) village.remove(g); graveMeshes.length = 0;
+  for (const g of sim.graves) { const mm = new THREE.Mesh(graveGeo, graveMat); mm.position.set(g.x, terrain.heightAt(g.x, g.z) + 0.42, g.z); mm.rotation.y = (g.n % 7) * 0.2 - 0.5; mm.castShadow = true; village.add(mm); graveMeshes.push(mm); }
+}
+syncBuildings(); syncRoads(); syncGraves();
 if (qs.has('fest')) sim.festival = 60;
 if (qs.has('raid')) { sim.raid.stage = 'warn'; sim.raid.t = 1; sim.raid.size = 4; }
 if (qs.has('day')) sim.time += (Number(qs.get('day')) - 1) * 240;
@@ -424,7 +432,7 @@ let chronOpen = qs.has('chron'), chronSig = '';
 function chronLine(c: { d: number; k: string; a?: number; b?: number }): string {
   const d = t(lang), tpl = (d.chron as Record<string, string>)[c.k.startsWith('built_') ? 'built' : c.k] ?? c.k;
   const kind = c.k.startsWith('built_') ? d.kinds[c.k.slice(6) as keyof typeof d.kinds] : '';
-  return tpl.replace('{n}', c.a !== undefined && c.k !== 'season' ? NAMES[lang][c.a] : '').replace('{b}', String(c.b ?? '')).replace('{t}', c.k === 'tierUp' ? d.tiers[c.b ?? 0] : '').replace('{s}', c.k === 'season' ? d.seasons[c.a ?? 0] : '').replace('{k}', kind);
+  return tpl.replace('{n}', c.a !== undefined && c.k !== 'season' ? NAMES[lang][c.a] : '').replace('{m}', c.b !== undefined && ['friend','rival','mourn'].includes(c.k) ? NAMES[lang][c.b] : '').replace('{b}', String(c.b ?? '')).replace('{t}', c.k === 'tierUp' ? d.tiers[c.b ?? 0] : '').replace('{s}', c.k === 'season' ? d.seasons[c.a ?? 0] : '').replace('{k}', kind);
 }
 function renderChron(force = false) {
   const el = $('chron'), d = t(lang);
@@ -522,7 +530,7 @@ function frame() {
   fx.update(dt * Math.max(speed, 0.3)); wfx.update(dt * Math.max(speed, 0.3)); sfx.update(dt * Math.max(speed, 0.3));
   endWF();
   { const rh = Math.floor(sim.time / (DAY_SECONDS / 24)); if (rh !== roadHour) { roadHour = rh; for (const m of roads.values()) village.remove(m); roads.clear(); lampPos.length = 0; } }
-  syncBuildings(); syncRoads(); syncMarks();
+  syncBuildings(); syncRoads(); syncMarks(); syncGraves();
   if (wf && Math.floor(elapsed * 2) !== propTick) { propTick = Math.floor(elapsed * 2); addBuildingProps(); }
   propGroup.visible = !inSample;
   village.visible = !inSample;

@@ -56,6 +56,13 @@ export function residentExtra(sim: Sim, r: Resident, lang: Lang) {
   const days = Math.max(1, sim.gameDay - (r.since ?? 1) + 1);
   return `<div class="why">${s.home}: ${hb ? `<a data-bld="${hb.id}">${d.kinds.house} #${hb.id}</a>${r.act === 'sleep' && r.arrived ? ' · ' + s.asleep : ''}` : s.homeless}</div>` +
     (tb && r.act !== 'wander' ? `<div class="why">${s.target}: <a data-bld="${tb.id}">${d.kinds[tb.kind]} #${tb.id}</a></div>` : '') +
-    (r.hp !== undefined ? bar(s.hp, r.hp, '#c8625a') : '') + `<div class="sub">${s.age}: ${days}${lang === 'ko' ? '일' : 'd'}</div>`;
+    (r.hp !== undefined ? bar(s.hp, r.hp, '#c8625a') : '') + `<div class="sub">${s.age}: ${days}${lang === 'ko' ? '일' : 'd'}</div>` + storyExtra(sim, r, lang);
+}
+const WISH = { ko: ['내 집을 갖고 싶다', '마음 맞는 벗을 사귀고 싶다', '곳간이 가득 찬 걸 보고 싶다', '평화로운 20일을 보내고 싶다', '축제를 즐기고 싶다'], en: ['Wants a home of their own', 'Wants a true friend', 'Wants to see a full storehouse', 'Wants 20 peaceful days', 'Wants to enjoy a festival'] };
+function storyExtra(sim: Sim, r: Resident, lang: Lang) {
+  const w = sim.wishOf(r), done = sim.wdone.has(r.id * 8 + w), ko = lang === 'ko';
+  const fr = sim.alive.filter((o) => o.id !== r.id && sim.bond(o.id, r.id) >= 40).map(name.bind(null, lang)).join(', ');
+  const ri = sim.alive.filter((o) => o.id !== r.id && sim.bond(o.id, r.id) <= -40).map(name.bind(null, lang)).join(', ');
+  return `<div class="why">${ko ? '소망' : 'Wish'}: ${WISH[lang][w]}${done ? (ko ? ' ✔' : ' ✔') : ''}</div>` + (fr ? `<div class="why">${ko ? '친구' : 'Friends'}: ${fr}</div>` : '') + (ri ? `<div class="why">${ko ? '앙금' : 'Grudge'}: ${ri}</div>` : '');
 }
 export { DAY_SECONDS };
