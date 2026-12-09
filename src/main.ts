@@ -356,6 +356,8 @@ function updateHud() {
   $('resbar').innerHTML = (['food', 'wood', 'stone', 'tools'] as const).map((k) => `<span>${d.res[k]}<b>${Math.floor(rs[k])}</b></span>`).join('');
   renderIv(); renderChron();
   { const vn = sim.name + ' · ' + d.tiers[sim.tier]; if ($('vname').textContent !== vn) $('vname').textContent = vn; }
+  { const R = sim.raid, al = $('alarm'); const msg = R.stage === 'warn' ? d.alarmWarn.replace('{n}', String(R.size)).replace('{s}', String(Math.max(0, Math.ceil(R.t)))) : R.stage === 'attack' ? d.alarmAttack.replace('{n}', String(R.raiders.length)) : '';
+    if (al.textContent !== msg) al.textContent = msg; document.body.classList.toggle('raid-warn', R.stage === 'warn'); document.body.classList.toggle('raid-atk', R.stage === 'attack'); }
   const ev = sim.events[sim.events.length - 1];
   if (ev && ev.t !== lastEv) { lastEv = ev.t; cue(ev.key); $('toast').textContent = `${ev.kind ? d.kinds[ev.kind] + ' ' : ''}${d.ev[ev.key as keyof typeof d.ev] ?? ev.key}`; $('toast').classList.add('on'); toastT = 4; }
 }
@@ -422,6 +424,7 @@ function frame() {
     if (sim.damaged > 0 && speed > 0) { const bs = sim.buildings.filter((b) => b.progress >= 1 && b.kind !== 'well'); const b = bs[Math.floor(elapsed * 7) % Math.max(1, bs.length)]; if (b && Math.floor(elapsed * 7) % 3 === 0 && sim.raid.stage !== 'none') fx.emit(b.x, terrain.heightAt(b.x, b.z) + 1.5, b.z, 'fire'); }
     if (sim.weather !== 'clear' && speed > 0) { for (let k = 0; k < (sim.weather === 'rain' ? 5 : 2); k++) wfx.emit(focus.x, 0, focus.z, sim.weather); }
     if (sim.festival > 0 && speed > 0 && Math.random() < 0.6) fx.emit(0, 0, 0, 'spark');
+    for (const rd of sim.raid.raiders) if (rd.state === 'in' && sim.alive.some((r) => Math.hypot(r.x - rd.x, r.z - rd.z) < 2.2) && Math.random() < 0.7) { fx.emit(rd.x, terrain.heightAt(rd.x, rd.z) + 1.2, rd.z, 'clash'); fx.emit(rd.x, terrain.heightAt(rd.x, rd.z) + 1.2, rd.z, 'clash'); }
     for (const rd of sim.raid.raiders) if (rd.dw !== undefined && rd.dw > 0 && Math.random() < 0.5) fx.emit(rd.x, terrain.heightAt(rd.x, rd.z) + 1, rd.z, 'fire');
   }
   fx.update(dt * Math.max(speed, 0.3)); wfx.update(dt * Math.max(speed, 0.3));

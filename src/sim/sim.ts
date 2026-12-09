@@ -58,7 +58,7 @@ const START_LAYOUT: { kind: BuildingKind; ang: number; r: number }[] = [
 ];
 
 export class Sim {
-  moodBoost = 0;
+  moodBoost = 0; raidDeaths = 0;
   chron: Chron[] = []; private cflags = new Set<string>();
   seed: number; time = 0; residents: Resident[] = []; buildings: Bld[] = []; events: SimEvent[] = [];
   res: Res = { food: 45, wood: 55, stone: 18, tools: 4 };
@@ -178,7 +178,7 @@ export class Sim {
     if (R.stage === 'none') {
       if (this.time >= this.nextRaid && this.alive.length < 7) this.nextRaid = this.time + DAY_SECONDS; // a tiny hamlet is not worth raiding yet
       else if (this.time >= this.nextRaid) {
-        R.stage = 'warn'; R.t = [30, 55, 85][this.policy.alert]; R.size = Math.max(1, Math.min(3 + Math.floor(this.gameDay / 4), 1 + Math.floor(this.alive.length / 4))); this.log('raidWarn'); this.story('raidFirst', undefined, R.size, 'raidFirst');
+        R.stage = 'warn'; R.t = [30, 55, 85][this.policy.alert]; R.size = Math.max(1, Math.min(3 + Math.floor(this.gameDay / 4), 1 + Math.floor(this.alive.length / 3), 7)); this.raidDeaths = 0; this.log('raidWarn'); this.story('raidFirst', undefined, R.size, 'raidFirst');
         for (const r of this.alive) r.left = 0;
       }
       return;
@@ -226,7 +226,8 @@ export class Sim {
         if (dd < 1.9) {
           const dmg = r.role === 'guard' ? 11 : this.combatant(r) ? 5 : 0;
           rd.hp -= dmg * (1 + this.policy.alert * 0.15) * TICK;
-          if (rd.state === 'in' || dmg > 0) { r.hp -= 5 * TICK; if (r.hp <= 0) { r.gone = true; this.release(r); this.log('died'); this.story('died', r.nameIdx); this.fear += 1; this.assignHomes(); } }
+          if (rd.state === 'in' || dmg > 0) { r.hp -= 5 * TICK; if (r.hp <= 0 && this.raidDeaths >= 2) r.hp = 6; // damage cap: a raid claims at most two lives
+          if (r.hp <= 0) { this.raidDeaths++; r.gone = true; this.release(r); this.log('died'); this.story('died', r.nameIdx); this.fear += 1; this.assignHomes(); } }
         }
       }
     }
