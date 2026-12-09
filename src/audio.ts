@@ -11,7 +11,7 @@ function ensure() {
 export function setSound(v: boolean) {
   soundOn = v; localStorage.setItem('villagium-sound', v ? '1' : '0');
   ensure();
-  if (!v && master) master.gain.value = 0; // mute at once, including cues already scheduled
+  if (!v) { if (master) master.gain.value = 0; if (ctx && ctx.state === 'running') void ctx.suspend(); } // mute at once, stop the whole audio clock
   if (v) { try { CUES.relief(); } catch { /* ignore */ } } // short confirmation blip
 }
 // browsers only allow audio after a gesture: when sound is saved as ON, unlock on the first touch/click

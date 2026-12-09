@@ -244,7 +244,7 @@ function refreshUI() {
   }
 }
 $('btn-view').onclick = () => setView(!inSample);
-$('btn-lang').onclick = () => { lang = lang === 'ko' ? 'en' : 'ko'; localStorage.setItem(LANG_KEY, lang); if (!save?.name || sim.name === t('ko').defaultName || sim.name === t('en').defaultName) sim.name = t(lang).defaultName; refreshUI(); };
+$('btn-lang').onclick = () => { lang = lang === 'ko' ? 'en' : 'ko'; localStorage.setItem(LANG_KEY, lang); if (!save?.name || sim.name === t('ko').defaultName || sim.name === t('en').defaultName) sim.name = t(lang).defaultName; refreshUI(); sndLabel(); };
 let noSave = false;
 $('btn-new').onclick = () => { if (confirm(t(lang).confirmNew)) { noSave = true; localStorage.removeItem(SAVE_KEY); location.reload(); } };
 
@@ -329,8 +329,9 @@ function rotateView(a: number) { const o = camera.position.clone().sub(controls.
 addEventListener('keydown', (e) => { if (!(e.target instanceof HTMLInputElement)) keys.add(e.code); });
 addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 for (const [id, v] of [['rot-l', -1], ['rot-r', 1]] as const) { const b = $(id); b.onpointerdown = () => { rotBtn = v; }; b.onpointerup = b.onpointerleave = b.onpointercancel = () => { if (rotBtn === v) rotBtn = 0; }; }
-$('btn-snd').onclick = () => { setSound(!soundOn); $('btn-snd').textContent = soundOn ? '♪ ON' : '♪ OFF'; };
-$('btn-snd').textContent = soundOn ? '♪ ON' : '♪ OFF';
+const sndLabel = () => { const b = $('btn-snd'); b.textContent = soundOn ? (lang === 'ko' ? '🔊 소리 켜짐' : '🔊 Sound on') : (lang === 'ko' ? '🔇 소리 꺼짐' : '🔇 Sound off'); b.setAttribute('aria-pressed', String(soundOn)); };
+$('btn-snd').onclick = () => { setSound(!soundOn); sndLabel(); };
+sndLabel();
 $('btn-iv').onclick = () => { ivOpen = !ivOpen; renderIv(true); };
 let lastEv = 0, toastT = 0;
 function updateHud() {
