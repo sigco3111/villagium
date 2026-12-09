@@ -6,12 +6,12 @@ function ensure() {
   if (!ctx) { try { const C = window.AudioContext || (window as any).webkitAudioContext; ctx = new C(); } catch { ctx = null; } }
   if (ctx && !master) { master = ctx.createGain(); master.connect(ctx.destination); }
   if (master) master.gain.value = soundOn ? 1 : 0;
-  if (ctx && soundOn && ctx.state !== 'running') void ctx.resume();
+  if (ctx && soundOn && ctx.state !== 'running') { try { void ctx.resume(); } catch { /* ignore */ } }
 }
 export function setSound(v: boolean) {
   soundOn = v; localStorage.setItem('villagium-sound', v ? '1' : '0');
   ensure();
-  if (!v) { if (master) master.gain.value = 0; if (ctx && ctx.state === 'running') void ctx.suspend(); } // mute at once, stop the whole audio clock
+  if (!v && master) master.gain.value = 0; // mute at once, including cues already scheduled (no suspend: iOS resume is unreliable)
   if (v) { try { CUES.relief(); } catch { /* ignore */ } } // short confirmation blip
 }
 // browsers only allow audio after a gesture: when sound is saved as ON, unlock on the first touch/click
@@ -35,4 +35,4 @@ const CUES: Record<string, () => void> = {
   left: () => tone(220, 0, 0.5, 'triangle', 0.06),
   migrant: () => { tone(440, 0, 0.15); tone(587, 0.12, 0.3); },
 };
-export function cue(key: string) { if (!soundOn) return; ensure(); if (ctx && ctx.state === 'running') CUES[key]?.(); }
+export function cue(key: string) { if (!soundOn) return; ensure(); if (ctx) CUES[key]?.(); }
