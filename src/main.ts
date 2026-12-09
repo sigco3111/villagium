@@ -122,13 +122,14 @@ function syncRoads() {
   for (const b of sim.buildings) { if (b.progress >= 1 && b.id !== 1 && Math.hypot(b.x, b.z) >= 3 && !roads.has(b.id)) { missing = true; break; } }
   if (!missing) return;
   for (const m of roads.values()) village.remove(m); roads.clear(); lampPos.length = 0;
-  const net = new Set<string>();
-  const claim = (pts: [number, number][]) => { for (const p of pts) for (let oz = -1; oz <= 1; oz++) for (let ox = -1; ox <= 1; ox++) net.add(Math.round(p[0] + ox + 22) + ',' + Math.round(p[1] + oz + 22)); };
+  const net = new Set<string>(); const claimed: [number, number][] = [];
+  const claim = (pts: [number, number][]) => { for (const p of pts) for (let oz = -1; oz <= 1; oz++) for (let ox = -1; ox <= 1; ox++) { net.add(Math.round(p[0] + ox + 22) + ',' + Math.round(p[1] + oz + 22)); claimed.push([Math.round(p[0] + ox), Math.round(p[1] + oz)]); } };
   for (const b of [...sim.buildings].sort((a, c) => a.id - c.id)) {
     if (b.progress < 1 || b.id === 1 || roads.has(b.id)) continue;
     const L = Math.hypot(b.x, b.z); if (L < 3) continue;
+    // goal: the nearest cell of the road net built so far (or the well for the first road), so new roads branch off the nearest existing road instead of all converging on the centre
     let gx0 = 0, gz0 = 0, gd = 1e9;
-    for (const o of sim.buildings) { if (o.id >= b.id || o.progress < 1) continue; const d = Math.hypot(o.x - b.x, o.z - b.z); if (d < gd) { gd = d; gx0 = o.x; gz0 = o.z; } }
+    for (const c of claimed) { const d = (c[0] - b.x) * (c[0] - b.x) + (c[1] - b.z) * (c[1] - b.z); if (d < gd) { gd = d; gx0 = c[0]; gz0 = c[1]; } }
     const gl = Math.hypot(gx0 - b.x, gz0 - b.z) || 1, ux = (gx0 - b.x) / gl, uz = (gz0 - b.z) / gl, ex = b.x + ux * 1.9, ez = b.z + uz * 1.9;
     const pts: [number, number][] = [];
     const rp = sim.roadPath(ex, ez, (gx, gz) => net.has(gx + ',' + gz), gx0, gz0);

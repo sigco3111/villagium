@@ -682,7 +682,7 @@ export class Sim {
         const tx = cx + ox, tz = cz + oz, d = Math.hypot(tx - goalX, tz - goalZ);
         const gx = Math.round(tx + 22), gz = Math.round(tz + 22);
         const t = gx >= 0 && gx < 44 && gz >= 0 && gz < 44 ? this.traffic[gz * 44 + gx] : 0;
-        const s = Math.min(t, 40) * 1.5 - d - (d > d0 ? 3 : 0) + (ox * pdx + oz * pdz) * 0.3;
+        const s = Math.min(t, 40) * 0.8 - d * 1.6 - (d > d0 ? 3 : 0) + (ox * pdx + oz * pdz) * 0.3;
         if (s > bestS) { bestS = s; nx = tx; nz = tz; }
       }
       pdx = nx - cx; pdz = nz - cz; cx = nx; cz = nz;
