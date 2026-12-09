@@ -480,6 +480,8 @@ export class Sim {
     const f = this.policy.focus;
     const w = { wood: f === 'wood' ? 3 : f === 'balanced' ? 2 : 1, stone: f === 'stone' ? 3 : f === 'balanced' ? 1.2 : 1, forage: f === 'food' ? 3 : 0.4 };
     if (this.res.wood < this.res.stone * 0.7) w.wood *= 2;
+    if (this.forestFrac < 0.5) w.wood *= Math.max(0.15, this.forestFrac * 2); // spare a thinning forest so it can regrow
+    if (this.res.wood > 160) w.wood *= 0.4;
     const tot = w.wood + w.stone + w.forage; let x = this.rng.range(0, tot);
     if ((x -= w.wood) < 0) return 'wood'; if ((x -= w.stone) < 0) return 'stone'; return 'forage';
   }
