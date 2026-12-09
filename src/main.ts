@@ -9,6 +9,8 @@ import { initWFPeople, beginWF, endWF } from './gfx/wfpeople';
 import { detailMaterial } from './gfx/detail';
 import { sharedMat } from './gfx/bake';
 import { cue, setSound, soundOn } from './audio';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
+import { Atmosphere } from './gfx/atmosphere';
 import { Fx } from './gfx/fx';
 import { loadWF } from './gfx/wf';
 import { FOOTPRINT, KINDS, makeBuilding } from './gfx/buildings';
@@ -44,6 +46,17 @@ const seed = qs.has('seed') ? Number(qs.get('seed')) : (save?.seed ?? Math.floor
 const terrain = new Terrain(seed);
 scene.add(terrain.group);
 const sky = new Sky(scene);
+const atmosphere = new Atmosphere(seed); scene.add(atmosphere.group);
+let reflector: Reflector | null = null;
+function ensureReflector() {
+  if (reflector) return reflector;
+  reflector = new Reflector(new THREE.CircleGeometry(260, 48).rotateX(-Math.PI / 2), { clipBias: 0.003, textureWidth: 512, textureHeight: 512, color: 0x8ea8b8 });
+  reflector.position.y = -0.06;
+  scene.add(reflector);
+  return reflector;
+}
+type Quality = 'high' | 'low';
+let quality: Quality = (qs.get('q') as Quality) || (localStorage.getItem('vg-quality') as Quality) || 'high';
 const sim = new Sim(terrain, seed, save?.name ?? t(lang).defaultName);
 if (save) sim.load(save);
 
@@ -98,6 +111,8 @@ function syncBuildings() {
   }
 }
 // dirt roads from the well to each finished building, and lantern glow at night
+let benchFrames = 0; let benchSecs = 0;
+const cloudTint = new THREE.Color(0xffffff);
 const roadMat = new THREE.MeshBasicMaterial({ color: 0x9c8760, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 const roads = new Map<number, THREE.Mesh>();
 const lampPos: THREE.Vector3[] = []; let lamps: THREE.Points | null = null; const lampMat = new THREE.PointsMaterial({ size: 1.6, color: 0xffc27a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
@@ -372,6 +387,18 @@ for (const [id, v] of [['rot-l', -1], ['rot-r', 1]] as const) { const b = $(id);
 const sndLabel = () => { const b = $('btn-snd'); b.innerHTML = `<span class="ic">${soundOn ? '🔊' : '🔇'}</span><span class="bt"> ${soundOn ? (lang === 'ko' ? '소리 켜짐' : 'Sound on') : (lang === 'ko' ? '소리 꺼짐' : 'Sound off')}</span>`; b.setAttribute('aria-pressed', String(soundOn)); b.setAttribute('aria-label', soundOn ? 'sound on' : 'sound off'); };
 $('btn-snd').onclick = () => { setSound(!soundOn); sndLabel(); };
 sndLabel();
+const qLabel = () => { const b = $('btn-q'); b.innerHTML = `<span class="ic">${quality === 'high' ? '\u2728' : '\u26a1'}</span><span class="bt"> ${quality === 'high' ? (lang === 'ko' ? '\ud654\uc9c8 \ub192\uc74c' : 'High quality') : (lang === 'ko' ? '\ud654\uc9c8 \ub0ae\uc74c' : 'Low quality')}</span>`; b.setAttribute('aria-pressed', String(quality === 'high')); };
+function applyQuality(q: Quality) {
+  quality = q; localStorage.setItem('vg-quality', q);
+  renderer.setPixelRatio(q === 'high' ? Math.min(devicePixelRatio, 2) : 1);
+  sky.sun.castShadow = q === 'high';
+  atmosphere.setVisible(q === 'high');
+  terrain.covers.forEach((m) => { m.visible = q === 'high'; });
+  if (q === 'high') ensureReflector().visible = true; else if (reflector) reflector.visible = false;
+  qLabel();
+}
+$('btn-q').onclick = () => { applyQuality(quality === 'high' ? 'low' : 'high'); };
+applyQuality(quality);
 $('btn-iv').onclick = () => { ivOpen = !ivOpen; if (ivOpen) { chronOpen = false; dashOpen = false; renderDash(true); } renderChron(true); renderIv(true); };
 let chronOpen = qs.has('chron'), chronSig = '';
 function chronLine(c: { d: number; k: string; a?: number; b?: number }): string {
@@ -432,7 +459,9 @@ function frame() {
   const alpha = sim.advance(dt, fixedHour !== null ? 0 : speed);
   const hour = fixedHour ?? sim.hour;
   const focus = controls.target;
-  sky.update(hour, focus); roadMat.color.setHex(0x8a7650).multiplyScalar(1 - Math.min(0.72, sky.night * 1.1)); lampMat.opacity = Math.max(0, Math.min(0.95, (sky.night - 0.25) * 1.6));
+  sky.update(hour, focus);
+  { const duskK = Math.max(0, 1 - Math.abs(hour - 18.2) / 2.2); cloudTint.setHex(0xffffff).lerp(new THREE.Color(0xf2b58c), duskK); atmosphere.update(dt, cloudTint, sky.night); }
+  roadMat.color.setHex(0x8a7650).multiplyScalar(1 - Math.min(0.72, sky.night * 1.1)); lampMat.opacity = Math.max(0, Math.min(0.95, (sky.night - 0.25) * 1.6));
   applySeason(sim.season, sim.weather);
   const dayN = sim.gameDay;
   const hh = Math.floor(hour), mm = Math.floor((hour - hh) * 60);
@@ -480,6 +509,7 @@ function frame() {
   { const k = (keys.has('KeyE') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyQ') || keys.has('ArrowLeft') ? 1 : 0) + rotBtn; if (k) rotateView(k * 1.4 * dt); }
   controls.update();
   renderer.render(scene, camera);
+  benchFrames++; benchSecs += dt;
   if (!noSave && elapsed - lastSave > 10) { lastSave = elapsed; localStorage.setItem(SAVE_KEY, JSON.stringify(sim.save())); }
   requestAnimationFrame(frame);
 }
@@ -488,4 +518,4 @@ frame();
 addEventListener('visibilitychange', () => { if (document.hidden && !noSave) localStorage.setItem(SAVE_KEY, JSON.stringify(sim.save())); });
 
 // debug hook for automated checks
-(window as unknown as Record<string, unknown>).__villagium = { sim, terrain, version: '0.3.0-m3', dayLength: DAY_SECONDS, names: NAMES, roleLabel: ROLE_LABEL, VILLAGE_R };
+(window as unknown as Record<string, unknown>).__villagium = { sim, renderer, get bench() { return { frames: benchFrames, secs: benchSecs, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, quality }; }, terrain, version: '0.3.0-m3', dayLength: DAY_SECONDS, names: NAMES, roleLabel: ROLE_LABEL, VILLAGE_R };

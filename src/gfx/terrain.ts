@@ -52,7 +52,14 @@ export class Terrain {
       else if (h < 0.45) c.setHex(0xd9c795).lerp(new THREE.Color(0x86b35e), sstep(0.18, 0.45, h));
       else if (h > 5.2) c.setHex(0xe3e6e8).lerp(new THREE.Color(0x8d8a82), 0.2);
       else if (h > 3.4) c.setHex(0x8d8a82).lerp(new THREE.Color(0x86b35e), 1 - sstep(3.4, 4.6, h));
-      else c.setHex(0x86b35e).lerp(new THREE.Color(0x6f9e4f), nv).lerp(new THREE.Color(0x9bc26a), (1 - nv) * 0.35);
+      else {
+        c.setHex(0x86b35e).lerp(new THREE.Color(0x6f9e4f), nv).lerp(new THREE.Color(0x9bc26a), (1 - nv) * 0.35);
+        const patch = fbm(x / 9 + 3, z / 9 - 8, this.seed + 77, 2);
+        const mottle = fbm(x / 2.3 - 5, z / 2.3 + 9, this.seed + 78, 2);
+        c.lerp(new THREE.Color(0xa9b25e), sstep(0.62, 0.8, patch) * 0.5); // dry summer patches
+        c.lerp(new THREE.Color(0x5d9247), sstep(0.66, 0.85, 1 - patch) * 0.45); // lush dark patches
+        c.offsetHSL(0, 0, (mottle - 0.5) * 0.07);
+      }
       // village ground: warm trodden earth near plaza
       const r = Math.hypot(x, z);
       if (r < 6.5) c.lerp(new THREE.Color(0xbfae88), 1 - sstep(3.2, 6.5, r));
@@ -142,6 +149,7 @@ export class Terrain {
     void cap;
   }
   /** decorative undergrowth (no sim nodes): grass tufts and meadow flowers, 2 instanced draws */
+  covers: THREE.Object3D[] = [];
   private groundCover(rng: ReturnType<typeof makeRng>) {
     const tuft: Piece[] = [-0.12, 0, 0.12].map((o, i) => ({ g: new THREE.ConeGeometry(0.05, 0.42 + i * 0.06, 4), c: [0x7fae4e, 0x93bd5a, 0x6c9a44][i], m: M(o * 1.2, 0.2, o * 0.6, 1, 1, 1) }));
     const flower: Piece[] = [
@@ -149,18 +157,29 @@ export class Terrain {
       { g: cyl(0.012, 0.012, 0.24, 4), c: 0x5f8f3e, m: M(0.15, 0.12, 0.08) }, { g: sph(0.06, 6, 5), c: 0xe8e6f2, m: M(0.15, 0.26, 0.08) },
       { g: cyl(0.012, 0.012, 0.26, 4), c: 0x5f8f3e, m: M(-0.12, 0.13, 0.1) }, { g: sph(0.06, 6, 5), c: 0xd8788a, m: M(-0.12, 0.28, 0.1) },
     ];
+    const bloom: Piece[] = [ // lavender spikes + poppies
+      { g: cyl(0.014, 0.014, 0.4, 4), c: 0x5f8f3e, m: M(0, 0.2, 0) }, { g: new THREE.ConeGeometry(0.05, 0.22, 5), c: 0x8a6fc0, m: M(0, 0.48, 0) },
+      { g: cyl(0.012, 0.012, 0.34, 4), c: 0x5f8f3e, m: M(0.14, 0.17, 0.06) }, { g: sph(0.055, 6, 5), c: 0xd8453a, m: M(0.14, 0.36, 0.06) },
+      { g: cyl(0.014, 0.014, 0.36, 4), c: 0x5f8f3e, m: M(-0.13, 0.18, 0.09) }, { g: new THREE.ConeGeometry(0.045, 0.2, 5), c: 0x7a63b8, m: M(-0.13, 0.44, 0.09) },
+    ];
+    const crag: Piece[] = [
+      { g: new THREE.DodecahedronGeometry(0.9, 0), c: 0x84827c, m: M(0, 0.3, 0, 1, 0.7, 0.9) },
+      { g: new THREE.DodecahedronGeometry(0.55, 0), c: 0x94918a, m: M(0.7, 0.15, 0.3) },
+      { g: new THREE.DodecahedronGeometry(0.4, 0), c: 0x77756f, m: M(-0.6, 0.1, -0.2) },
+    ];
     const dummy = new THREE.Object3D();
-    for (const [pcs, n, sc] of [[tuft, 900, [0.8, 1.6]], [flower, 260, [0.9, 1.5]]] as const) {
+    for (const [pcs, n, sc] of [[tuft, 900, [0.8, 1.6]], [flower, 260, [0.9, 1.5]], [bloom, 220, [0.9, 1.5]], [crag, 26, [1.2, 2.6]]] as const) {
       const im = new THREE.InstancedMesh(bake(pcs as Piece[]), sharedMat, n); im.receiveShadow = true;
       let k = 0, guard = 0;
       while (k < n && guard++ < n * 30) {
         const a = rng.range(0, Math.PI * 2), r = Math.sqrt(rng.next()) * ISLAND_R * 0.95;
         const x = Math.cos(a) * r, z = Math.sin(a) * r, h = this.heightAt(x, z);
-        if (h < 0.45 || h > 3.6 || r < VILLAGE_R + 0.8) continue;
-        if (pcs === flower && fbm(x / 6, z / 6, this.seed + 11, 2) < 0.55) continue; // flowers in patches
+        if (pcs === crag) { if (h < 0.36 || h > 1.1 || r < ISLAND_R * 0.55) continue; } // shoreline rocks
+        else if (h < 0.45 || h > 3.6 || r < VILLAGE_R + 0.8) continue;
+        if ((pcs === flower || pcs === bloom) && fbm(x / 6, z / 6, this.seed + (pcs === bloom ? 12 : 11), 2) < 0.55) continue; // flowers in patches
         const s = rng.range(sc[0], sc[1]); dummy.position.set(x, h - 0.02, z); dummy.rotation.set(0, rng.range(0, 6.28), 0); dummy.scale.set(s, s, s); dummy.updateMatrix(); im.setMatrixAt(k++, dummy.matrix);
       }
-      im.count = k; this.group.add(im);
+      im.count = k; this.group.add(im); this.covers.push(im);
     }
   }
 }
