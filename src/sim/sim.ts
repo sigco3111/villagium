@@ -80,8 +80,12 @@ export class Sim {
   rng: Rng; private acc = 0; name: string; private nextB = 1; private decideT = 0;
   /** path-grown roads: residents wear trails where they walk (44x44 grid, 1 unit cells, offset +22) */
   traffic = new Float32Array(44 * 44);
+  /** seeded growth axis: the village elongates along this line through the well instead of growing as a disk. Derived from the seed, so no save change. */
+  readonly axisX: number; readonly axisZ: number; private readonly axisA: number;
   constructor(public terrain: Terrain, seed: number, name: string) {
     this.seed = seed; this.rng = makeRng(seed ^ 0xa11ce); this.name = name;
+    const axA = makeRng(seed ^ 0x4a15).range(0, Math.PI);
+    this.axisX = Math.cos(axA); this.axisZ = Math.sin(axA); this.axisA = axA;
     for (const L of START_LAYOUT) {
       const x = Math.cos(L.ang) * L.r, z = Math.sin(L.ang) * L.r;
       this.buildings.push({ id: this.nextB++, kind: L.kind, x, z, ry: L.r === 0 ? 0 : Math.atan2(-x, -z) + this.rng.range(-0.15, 0.15), progress: 1, users: [] });
@@ -603,7 +607,10 @@ export class Sim {
       const p = this.findSite(w.kind);
       if (!p) continue;
       this.res.wood -= c.wood ?? 0; this.res.stone -= c.stone ?? 0;
-      this.buildings.push({ id: this.nextB++, kind: w.kind, x: p[0], z: p[1], ry: Math.atan2(-p[0], -p[1]) + this.rng.range(-0.2, 0.2), progress: 0.02, users: [] });
+      // face the nearest existing building (roughly where its road runs) instead of the village centre
+      let fx = -p[0], fz = -p[1], fd = 1e9;
+      for (const b of this.buildings) { const d = Math.hypot(b.x - p[0], b.z - p[1]); if (d < fd) { fd = d; fx = b.x - p[0]; fz = b.z - p[1]; } }
+      this.buildings.push({ id: this.nextB++, kind: w.kind, x: p[0], z: p[1], ry: Math.atan2(fx, fz) + this.rng.range(-0.15, 0.15), progress: 0.02, users: [] });
       this.log(w.why, w.kind);
       return;
     }
@@ -614,17 +621,20 @@ export class Sim {
     // The village grows outward from the well as building count rises.
     const lux = kind === 'market' || kind === 'tavern' || kind === 'chapel';
     const n = this.buildings.length;
-    const rMax = Math.max(VILLAGE_R - 1, Math.min(VILLAGE_R + 1, 10 + 2.2 * Math.sqrt(Math.max(1, n))));
+    const rMax = Math.max(VILLAGE_R - 1, Math.min(VILLAGE_R + 8, 11 + 2.6 * Math.sqrt(Math.max(1, n))));
     const well = this.buildings.find((b) => b.kind === 'well');
     let best: [number, number] | null = null, bestS = -1e9;
     for (let i = 0; i < 60; i++) {
-      const a = this.rng.range(0, 6.28), rad = lux ? this.rng.range(VILLAGE_R - 6, VILLAGE_R + 3) : this.rng.range(6.5, rMax);
+      // 2 in 3 candidates are sampled down the growth axis so the village elongates; the rest roam free
+      let a = this.rng.range(0, 6.28);
+      if (!lux && i % 3 !== 0) a = this.axisA + (this.rng.chance(0.5) ? 0 : Math.PI) + this.rng.range(-0.55, 0.55);
+      const rad = lux ? this.rng.range(VILLAGE_R - 6, VILLAGE_R + 3) : this.rng.range(6.5, rMax);
       let x = Math.cos(a) * rad, z = Math.sin(a) * rad;
       const want: MarkKind = kind === 'house' ? 'home' : 'work';
       const mk = this.marks.filter((m) => m.kind === want);
       if (mk.length && i < 45) { const m = mk[this.rng.int(0, mk.length - 1)]; x = m.x + this.rng.range(-5, 5); z = m.z + this.rng.range(-5, 5); if (!this.terrain.isLand(x, z)) continue; }
       const dh = Math.abs(this.terrain.heightAt(x, z) - 0.9);
-      if (dh > 0.5) continue;
+      if (dh > 0.55) continue;
       const gap = kind === 'farm' ? 5 : 4.4;
       let blocked = false, nearS = 0, sameS = 0, crowd = 0;
       for (const b of this.buildings) {
@@ -636,12 +646,15 @@ export class Sim {
       }
       if (blocked) continue;
       const r0 = Math.hypot(x, z);
-      let s = (1 - dh / 0.5) + this.rng.range(0, 0.6);
+      let s = (1 - dh / 0.55) + this.rng.range(0, 0.6);
       s += nearS * (kind === 'farm' ? 0.3 : 0.7) + sameS * (kind === 'farm' ? 0.9 : 0.3) - crowd * 1.3;
+      // elongate along the seeded growth axis: reward spots down the axis, keep a corridor about it
+      const proj = x * this.axisX + z * this.axisZ, lat = Math.abs(-x * this.axisZ + z * this.axisX);
+      s += 0.9 * (proj * proj) / (r0 + 6) - 2.0 * Math.max(0, lat - 3.5) / 4;
       if (kind === 'tower') s += (r0 / VILLAGE_R) * 1.2;
       if (kind === 'well') s += (1 - Math.min(1, r0 / VILLAGE_R)) * 0.8;
       if (kind === 'farm') s += Math.min(1, r0 / VILLAGE_R) * 0.5;
-      if (kind === 'house' && well) s += Math.exp(-Math.hypot(well.x - x, well.z - z) / 10) * 0.7;
+      if (kind === 'house' && well) s += Math.exp(-Math.hypot(well.x - x, well.z - z) / 10) * 0.35;
       if (s > bestS) { bestS = s; best = [x, z]; }
     }
     return best;
@@ -656,17 +669,17 @@ export class Sim {
       }
     }
   }
-  /** worn-trail road from a building to the well: greedy walk over the traffic grid, always pulled inward */
-  roadPath(bx: number, bz: number, stop?: (gx: number, gz: number) => boolean): [number, number][] | null {
+  /** worn-trail road from a building to a goal (nearest earlier building, or the well): greedy walk over the traffic grid, pulled toward the goal and stopping as soon as it joins the existing road net */
+  roadPath(bx: number, bz: number, stop?: (gx: number, gz: number) => boolean, goalX = 0, goalZ = 0): [number, number][] | null {
     let cx = bx, cz = bz, pdx = 0, pdz = 0;
     const path: [number, number][] = [];
     for (let step = 0; step < 64; step++) {
-      const d0 = Math.hypot(cx, cz);
+      const d0 = Math.hypot(cx - goalX, cz - goalZ);
       if (d0 < 2.4) break;
       let nx = 0, nz = 0, bestS = -1e9;
       for (let k = 0; k < 8; k++) {
         const ang = (k * Math.PI) / 4, ox = Math.cos(ang), oz = Math.sin(ang);
-        const tx = cx + ox, tz = cz + oz, d = Math.hypot(tx, tz);
+        const tx = cx + ox, tz = cz + oz, d = Math.hypot(tx - goalX, tz - goalZ);
         const gx = Math.round(tx + 22), gz = Math.round(tz + 22);
         const t = gx >= 0 && gx < 44 && gz >= 0 && gz < 44 ? this.traffic[gz * 44 + gx] : 0;
         const s = Math.min(t, 40) * 1.5 - d - (d > d0 ? 3 : 0) + (ox * pdx + oz * pdz) * 0.3;

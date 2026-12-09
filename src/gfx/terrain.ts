@@ -18,7 +18,11 @@ export class Terrain {
   }
   ground!: THREE.Mesh;
   group = new THREE.Group();
+  /** village flat area is an ellipse stretched along the seeded growth axis (same constant as Sim) so the settlement can elongate */
+  private readonly axCos: number; private readonly axSin: number;
   constructor(public seed: number) {
+    const axA = makeRng(seed ^ 0x4a15).range(0, Math.PI);
+    this.axCos = Math.cos(axA); this.axSin = Math.sin(axA);
     this.build();
   }
   heightAt(x: number, z: number): number {
@@ -28,7 +32,9 @@ export class Terrain {
     const n = fbm(x / 26 + 11, z / 26 + 7, this.seed, 4);
     let h = mask * 2.4 - 1.1 + (n - 0.5) * 2.6 * (0.35 + mask * 0.65);
     const hills = Math.max(0, fbm(x / 20 + 40, z / 20 - 15, this.seed + 5, 3) - 0.5) * 16 * mask;
-    const vf = 1 - sstep(VILLAGE_R - 2, VILLAGE_R + 8, r);
+    const ex = x * this.axCos + z * this.axSin, ez = -x * this.axSin + z * this.axCos;
+    const er = Math.hypot(ex / 1.45, ez);
+    const vf = 1 - sstep(VILLAGE_R - 2, VILLAGE_R + 8, er);
     h += hills * (1 - vf);
     return h * (1 - vf) + (0.9 + (n - 0.5) * 0.15) * vf;
   }

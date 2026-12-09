@@ -127,11 +127,13 @@ function syncRoads() {
   for (const b of [...sim.buildings].sort((a, c) => a.id - c.id)) {
     if (b.progress < 1 || b.id === 1 || roads.has(b.id)) continue;
     const L = Math.hypot(b.x, b.z); if (L < 3) continue;
-    const ux = b.x / L, uz = b.z / L, ex = b.x - ux * 1.9, ez = b.z - uz * 1.9;
+    let gx0 = 0, gz0 = 0, gd = 1e9;
+    for (const o of sim.buildings) { if (o.id >= b.id || o.progress < 1) continue; const d = Math.hypot(o.x - b.x, o.z - b.z); if (d < gd) { gd = d; gx0 = o.x; gz0 = o.z; } }
+    const gl = Math.hypot(gx0 - b.x, gz0 - b.z) || 1, ux = (gx0 - b.x) / gl, uz = (gz0 - b.z) / gl, ex = b.x + ux * 1.9, ez = b.z + uz * 1.9;
     const pts: [number, number][] = [];
-    const rp = sim.roadPath(ex, ez, (gx, gz) => net.has(gx + ',' + gz));
+    const rp = sim.roadPath(ex, ez, (gx, gz) => net.has(gx + ',' + gz), gx0, gz0);
     if (rp) { for (let i = rp.length - 1; i >= 0; i--) pts.push(rp[i]); pts.push([ex, ez]); }
-    else { const N0 = Math.max(4, Math.round(L / 1.2)); for (let i = 0; i <= N0; i++) { const f = i / N0, wob = Math.sin(f * 6 + b.id) * 0.25 * Math.sin(f * Math.PI); pts.push([ux * 2.2 + (ex - ux * 2.2) * f - uz * wob, uz * 2.2 + (ez - uz * 2.2) * f + ux * wob]); } }
+    else { const cx0 = b.x - (b.x / L) * 1.9, cz0 = b.z - (b.z / L) * 1.9, N0 = Math.max(4, Math.round(L / 1.2)); for (let i = 0; i <= N0; i++) { const f = i / N0, wob = Math.sin(f * 6 + b.id) * 0.25 * Math.sin(f * Math.PI); pts.push([(b.x / L) * 2.2 + (cx0 - (b.x / L) * 2.2) * f - (b.z / L) * wob, (b.z / L) * 2.2 + (cz0 - (b.z / L) * 2.2) * f + (b.x / L) * wob]); } }
     claim(pts);
     const M = pts.length, pos: number[] = [], idx: number[] = [];
     for (let i = 0; i < M; i++) {
