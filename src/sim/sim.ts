@@ -58,7 +58,7 @@ const START_LAYOUT: { kind: BuildingKind; ang: number; r: number }[] = [
 ];
 
 export class Sim {
-  moodBoost = 0; raidDeaths = 0;
+  moodBoost = 0; raidDeaths = 0; shots: { x: number; z: number; tx: number; tz: number }[] = []; private shotT = 0;
   chron: Chron[] = []; private cflags = new Set<string>();
   seed: number; time = 0; residents: Resident[] = []; buildings: Bld[] = []; events: SimEvent[] = [];
   res: Res = { food: 45, wood: 55, stone: 18, tools: 4 };
@@ -229,6 +229,17 @@ export class Sim {
           if (rd.state === 'in' || dmg > 0) { r.hp -= 5 * TICK; if (r.hp <= 0 && this.raidDeaths >= 2) r.hp = 6; // damage cap: a raid claims at most two lives
           if (r.hp <= 0) { this.raidDeaths++; r.gone = true; this.release(r); this.log('died'); this.story('died', r.nameIdx); this.fear += 1; this.assignHomes(); } }
         }
+      }
+    }
+    // watchtowers loose arrows at the nearest raider in range (shortens raids, cuts losses)
+    this.shotT -= TICK;
+    if (this.shotT <= 0) {
+      this.shotT = 0.9;
+      for (const tw of this.buildings) {
+        if (tw.kind !== 'tower' || tw.progress < 1) continue;
+        let best: Raider | undefined, bd = 15;
+        for (const rd of R.raiders) { const dd = Math.hypot(rd.x - tw.x, rd.z - tw.z); if (dd < bd) { bd = dd; best = rd; } }
+        if (best) { best.hp -= 5; if (this.shots.length > 40) this.shots.shift(); this.shots.push({ x: tw.x, z: tw.z, tx: best.x, tz: best.z }); }
       }
     }
     R.raiders = R.raiders.filter((rd) => rd.hp > 0);

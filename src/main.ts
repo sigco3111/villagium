@@ -451,6 +451,8 @@ function frame() {
     if (speed > 0 && Math.random() < Math.min(1, dt * 6)) { const hs = sim.buildings.filter((b) => b.progress >= 1 && (b.kind === 'house' || b.kind === 'smithy' || b.kind === 'tavern')); const b = hs[Math.floor(Math.random() * hs.length)]; if (b) sfx.emit(b.x + 0.6, terrain.heightAt(b.x, b.z) + 2.6, b.z - 0.5, 'smoke'); }
     if (sim.festival > 0 && speed > 0 && Math.random() < 0.6) fx.emit(0, 0, 0, 'spark');
     for (const rd of sim.raid.raiders) if (rd.state === 'in' && sim.alive.some((r) => Math.hypot(r.x - rd.x, r.z - rd.z) < 2.2) && Math.random() < 0.7) { fx.emit(rd.x, terrain.heightAt(rd.x, rd.z) + 1.2, rd.z, 'clash'); fx.emit(rd.x, terrain.heightAt(rd.x, rd.z) + 1.2, rd.z, 'clash'); }
+    for (const sh of sim.shots) { for (let k = 0; k < 9; k++) { const f = k / 8; fx.emit(sh.x + (sh.tx - sh.x) * f, terrain.heightAt(sh.x, sh.z) + 3.2 - 2 * f, sh.z + (sh.tz - sh.z) * f, 'clash'); } fx.emit(sh.tx, terrain.heightAt(sh.tx, sh.tz) + 1.1, sh.tz, 'clash'); }
+    sim.shots.length = 0;
     for (const rd of sim.raid.raiders) if (rd.dw !== undefined && rd.dw > 0 && Math.random() < 0.5) fx.emit(rd.x, terrain.heightAt(rd.x, rd.z) + 1, rd.z, 'fire');
   }
   fx.update(dt * Math.max(speed, 0.3)); wfx.update(dt * Math.max(speed, 0.3)); sfx.update(dt * Math.max(speed, 0.3));
