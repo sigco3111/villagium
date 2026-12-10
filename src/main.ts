@@ -611,7 +611,7 @@ function applyQuality(q: Quality) {
 $('btn-q').onclick = () => { applyQuality(quality === 'high' ? 'low' : 'high'); };
 applyQuality(quality);
 $('btn-iv').onclick = () => { ivOpen = !ivOpen; if (ivOpen && !wide()) { chronOpen = false; dashOpen = false; renderDash(true); } renderChron(true); renderIv(true); };
-let chronOpen = qs.has('chron'), chronSig = '', chronFilter: Category = 'all';
+let chronOpen = qs.has('chron'), chronSig = '', chronFilter: Category = 'all', chronQuery = '';
 const chronRoot = $('chron');
 chronRoot.onclick = (e) => {
   const target = e.target as HTMLElement;
@@ -621,6 +621,10 @@ chronRoot.onclick = (e) => {
   const rid = target.closest<HTMLButtonElement>('button[data-go]')?.dataset.go;
   if (rid !== undefined && sim.residents[Number(rid)] && !sim.residents[Number(rid)].gone) { selected = Number(rid); selB = -1; follow = true; if (!wide()) { chronOpen = false; renderChron(true); } renderPanel(); }
 };
+chronRoot.addEventListener('input', (e) => {
+  const input = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-q]');
+  if (input) { chronQuery = input.value; renderChron(true); }
+});
 function exportBook() {
   const k = lang === 'ko', al = sim.alive.filter((r) => r.visitUntil === undefined), roles: Record<string, number> = {}; al.forEach((r) => { roles[r.role] = (roles[r.role] ?? 0) + 1; });
   const head = k ? [`${sim.name} 연대기`, `${sim.gameDay}일째 · 인구 ${al.length} · 평판 ${Math.round(sim.rep)} · 금화 ${Math.round(sim.coin)}`, `직업: ${Object.entries(roles).map(([r, n]) => `${(ROLE_LABEL.ko as Record<string, string>)[r] ?? r} ${n}`).join(', ')}`, `이웃: ${NB_INFO.map((n, i) => `${n.ko}(${n.tko}) ${Math.round(sim.nb[i])}`).join(', ')}`]
@@ -639,16 +643,19 @@ function renderChron(force = false) {
   setBtn('btn-chr', `<span class="ic">☰</span><span class="bt">${d.chronBtn}</span>`, chronOpen && !inSample);
   el.hidden = !chronOpen || inSample; document.body.classList.toggle('chron-open', !el.hidden); if (el.hidden) { chronSig = ''; return; }
   const latest = sim.chron[sim.chron.length - 1];
-  const sig = `${lang}:${chronFilter}:${sim.chron.length}:${latest?.d}:${latest?.k}:${latest?.a}:${latest?.b}:${latest?.rid}`;
+  const sig = `${lang}:${chronFilter}:${chronQuery}:${sim.chron.length}:${latest?.d}:${latest?.k}:${latest?.a}:${latest?.b}:${latest?.rid}`;
   if (!force && sig === chronSig) return; chronSig = sig;
   const ko = lang === 'ko';
   if (!el.querySelector('.chron-list') || el.dataset.lang !== lang) {
-    el.innerHTML = `<div class="chron-head"><h3>${d.chronTitle}</h3><button class="chron-export" data-book="1">${ko ? '연대기 TXT 내보내기' : 'Export chronicle TXT'}</button><nav class="chron-filters" aria-label="${ko ? '연대기 분류' : 'Chronicle filters'}">${CATEGORIES.map((c) => `<button data-filter="${c}">${categoryNames[lang][c]}</button>`).join('')}</nav></div><div class="chron-list"></div>`;
+    el.innerHTML = `<div class="chron-head"><h3>${d.chronTitle}</h3><button class="chron-export" data-book="1">${ko ? '연대기 TXT 내보내기' : 'Export chronicle TXT'}</button><input type="search" class="chron-search" data-q="1" autocomplete="off" spellcheck="false" placeholder="${ko ? '기록 검색' : 'Search entries'}" aria-label="${ko ? '기록 검색' : 'Search entries'}"><nav class="chron-filters" aria-label="${ko ? '연대기 분류' : 'Chronicle filters'}">${CATEGORIES.map((c) => `<button data-filter="${c}">${categoryNames[lang][c]}</button>`).join('')}</nav></div><div class="chron-list"></div>`;
     el.dataset.lang = lang;
+    el.querySelector<HTMLInputElement>('input[data-q]')!.value = chronQuery;
   }
   el.querySelectorAll<HTMLButtonElement>('button[data-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.filter === chronFilter)));
   el.querySelector<HTMLButtonElement>('button[data-book]')!.disabled = !sim.chron.length;
-  const available = chronFilter === 'all' ? sim.chron : sim.chron.filter((c) => chronCategory(c.k) === chronFilter);
+  const q = chronQuery.trim().toLowerCase();
+  const base = chronFilter === 'all' ? sim.chron : sim.chron.filter((c) => chronCategory(c.k) === chronFilter);
+  const available = q ? base.filter((c) => chronLine(c, lang).toLowerCase().includes(q) || String(c.d).includes(q)) : base;
   const rows = available.slice().reverse().map((c) => {
     const legacy = c.rid === undefined && c.a !== undefined && c.k !== 'season' ? sim.residents.filter((r) => r.nameIdx === c.a) : [];
     const person = c.rid !== undefined ? sim.residents[c.rid] : legacy.length === 1 ? legacy[0] : undefined;
@@ -657,7 +664,7 @@ function renderChron(force = false) {
     return person && !person.gone ? `<button class="ce" type="button" data-go="${person.id}" title="${ko ? '이 주민 따라가기' : 'Follow this resident'}">${body}<i aria-hidden="true">⌖</i></button>` : `<div class="ce">${body}</div>`;
   }).join('');
   const list = el.querySelector<HTMLElement>('.chron-list')!, pos = list.scrollTop;
-  list.innerHTML = rows || `<div class="sub">${sim.chron.length ? (ko ? '이 분류에는 기록이 없습니다.' : 'No entries in this category.') : d.chronEmpty}</div>`;
+  list.innerHTML = rows || `<div class="sub">${sim.chron.length ? (q ? (ko ? '검색과 맞는 기록이 없습니다.' : 'No entries match the search.') : (ko ? '이 분류에는 기록이 없습니다.' : 'No entries in this category.')) : d.chronEmpty}</div>`;
   list.scrollTop = pos;
 }
 $('btn-chr').onclick = () => { chronOpen = !chronOpen; if (chronOpen) { if (!wide()) { ivOpen = false; dashOpen = false; } renderDash(true); renderIv(true); } renderChron(true); };

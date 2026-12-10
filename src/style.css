@@ -226,3 +226,5 @@ button:focus-visible { outline: 2px solid #f1d78f; outline-offset: -3px; }
   #toast { top: 84px; left: auto; right: 10px; transform: none; max-width: calc(100vw - 415px); white-space: normal; }
   #alarm { top: 130px; left: auto; right: 10px; transform: none; max-width: calc(100vw - 415px); white-space: normal; }
 }
+.chron-search { width: 100%; margin-top: 5px; padding: 6px 8px; font-size: 12px; background: rgba(255,255,255,.05); border: 1px solid var(--line); color: var(--ink); border-radius: 2px; }
+.chron-search:focus-visible { outline: 2px solid var(--brass); outline-offset: 0; }
