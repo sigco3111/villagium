@@ -248,10 +248,13 @@ export function drawDashCharts(root: HTMLElement, sim: Sim, lang: Lang, range: T
     g.clearRect(0, 0, w, h); g.font = '10px sans-serif'; g.fillStyle = '#d2cbb8';
     const summary = cv.nextElementSibling as HTMLElement;
     const legend = summary.nextElementSibling as HTMLElement;
-    if (!history.length) { summary.textContent = lang === 'ko' ? '저장된 일별 기록이 아직 없습니다.' : 'No daily samples have been saved yet.'; return; }
+    const k = lang === 'ko';
+    if (!history.length) { summary.textContent = k ? '저장된 일별 기록이 아직 없습니다.' : 'No daily samples have been saved yet.'; return; }
     const series = (cv.dataset.series ?? '').split(',').map((s) => { const [n, color] = s.split(':'); return { i: Number(n), color }; });
     const first = history[0], last = history[history.length - 1];
-    summary.textContent = first === last ? day(first[0]) : `${day(first[0])} → ${day(last[0])}`;
+    const span = last[0] - first[0] + 1;
+    const coverage = history.length < span ? (k ? ` · ${span}일 중 ${history.length}일 기록` : ` · ${history.length} of ${span} days recorded`) : '';
+    summary.textContent = (first === last ? day(first[0]) : `${day(first[0])} → ${day(last[0])}`) + coverage;
     for (const [j, {i}] of series.entries()) {
       const item = legend.children[j];
       if (item) item.append(first === last ? ` ${last[i]}` : ` ${first[i]} → ${last[i]}`);
@@ -266,11 +269,20 @@ export function drawDashCharts(root: HTMLElement, sim: Sim, lang: Lang, range: T
       g.textAlign = 'right'; g.fillText(String(top * i / 4), x1 - 4, y + 3);
     }
     for (const {i, color} of series) {
-      g.strokeStyle = color; g.lineWidth = 2; g.beginPath();
-      history.forEach((r, j) => { const x = x1 + ((r[0] - first[0]) / (last[0] - first[0])) * (x2 - x1), y = y2 - (r[i] / top) * (y2 - y1); j ? g.lineTo(x, y) : g.moveTo(x, y); });
+      const point = (r: number[]) => [x1 + ((r[0] - first[0]) / (last[0] - first[0])) * (x2 - x1), y2 - (r[i] / top) * (y2 - y1)] as const;
+      g.strokeStyle = color; g.fillStyle = color; g.lineWidth = 2; g.beginPath();
+      history.forEach((r, j) => {
+        const [x, y] = point(r);
+        if (r[0] === history[j - 1]?.[0] + 1) g.lineTo(x, y); else g.moveTo(x, y);
+      });
       g.stroke();
+      history.forEach((r, j) => {
+        if (r[0] === history[j - 1]?.[0] + 1 || r[0] === history[j + 1]?.[0] - 1) return;
+        const [x, y] = point(r);
+        g.beginPath(); g.arc(x, y, 2, 0, 2 * Math.PI); g.fill();
+      });
     }
-    g.textAlign = 'left'; g.fillText(day(history[0][0]), x1, h - 4);
+    g.fillStyle = '#d2cbb8'; g.textAlign = 'left'; g.fillText(day(history[0][0]), x1, h - 4);
     g.textAlign = 'right'; g.fillText(day(history[history.length - 1][0]), x2, h - 4);
   });
 }

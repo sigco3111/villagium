@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { Sim, DAY_SECONDS, type SaveData } from '../src/sim/sim';
 import { Terrain } from '../src/gfx/terrain';
 import { chronCategory, chronLine } from '../src/chronicle';
-import { dashTab, TABS, trendRows, trendCsv, notableDays } from '../src/dashx';
+import { dashTab, TABS, trendRows, trendCsv, notableDays, drawDashCharts } from '../src/dashx';
 
 const s = new Sim(new Terrain(1), 1, 'Dashboard test');
 const historic = JSON.parse(JSON.stringify(s.save())) as SaveData;
@@ -124,3 +124,13 @@ const firstSample = [1, 5, 0, 0, 0, 0, 10, 50, 60, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 const gapSample = [...firstSample]; gapSample[0] = 5; gapSample[14] = 9;
 const nextSample = [...gapSample]; nextSample[0] = 6; nextSample[14] = 10;
 assert.deepEqual(notableDays([firstSample, gapSample, nextSample], 'en').slice(1, 3), [['Most births between samples', '1 · between days 5 and 6'], ['Most deaths between samples', 'No recorded change']]);
+
+const calls: string[] = [];
+const ctx = Object.fromEntries(['clearRect','fillText','beginPath','stroke','fill','moveTo','lineTo','arc'].map(k => [k, () => calls.push(k)]));
+const summary = {textContent: '', nextElementSibling: {children: []}};
+const root = {querySelectorAll: () => [{getContext: () => ctx, width: 320, height: 110, dataset: {series: '1:#ccc'}, nextElementSibling: summary}]};
+resumed.hist = [firstSample, gapSample, nextSample];
+drawDashCharts(root as unknown as HTMLElement, resumed, 'en', 7);
+assert.equal(summary.textContent, 'D1 → D6 · 3 of 6 days recorded');
+assert.equal(calls.filter(k => k === 'lineTo').length, 6); // five grid lines, one real segment
+assert.equal(calls.filter(k => k === 'arc').length, 1); // isolated first sample
