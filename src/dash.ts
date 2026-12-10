@@ -7,7 +7,7 @@ const S = {
   en: { title: 'Village overview', pop: 'Population', mood: 'Avg mood', day: 'Day', res: 'Resources', jobs: 'Jobs', blds: 'Buildings', status: 'Status', calm: 'Calm', warn: 'Raiders approaching', atk: 'Under attack', blight: 'Blight', dmg: 'Damaged', fest: 'Festival', homeless: 'Homeless', hist: 'History is recorded this session (resets on reload)', free: 'free', work: 'Working', live: 'Lives here', occ: 'Capacity', prog: 'Construction', done: 'Complete', users: 'Residents', stock: 'Stock', none: 'none', eff: 'Effect', wellTxt: 'Water supply', towerTxt: 'Defense point during raids', tavTxt: 'Raises everyone\'s mood', chaTxt: 'Raises everyone\'s mood', markTxt: 'Store cap +50', farmTxt: 'Food production (season/weather)', smTxt: 'Tool production', stTxt: 'Stores resources', hoTxt: 'Rest and sleep', eats: 'Food', hp: 'HP', home: 'Home', target: 'Workplace', since: 'In village', mdl: 'Mood', nobody: 'nobody', hungry: 'Hunger', energy: 'Energy', disc: 'Discontent', stage: 'Stage', asleep: 'Sleeping indoors', age: 'Stay' },
 } as const;
 const bar = (label: string, v: number, col = 'var(--brass)') => `<div class="bar"><span>${label}</span><i><u style="width:${Math.max(0, Math.min(100, Math.round(v)))}%;background:${col}"></u></i></div>`;
-const name = (lang: Lang, r: Resident) => `<a data-res="${r.id}">${NAMES[lang][r.nameIdx]}</a>`;
+const name = (lang: Lang, r: Resident) => `<button class="panel-link" data-res="${r.id}">${NAMES[lang][r.nameIdx]}</button>`;
 const moodCol = (v: number) => (v > 60 ? '#7ab36a' : v > 35 ? '#c8a050' : '#c8625a');
 
 export function dashHTML(sim: Sim, lang: Lang) {
@@ -52,17 +52,19 @@ export function residentExtra(sim: Sim, r: Resident, lang: Lang) {
   const housemates = hb ? sim.alive.filter((o) => o.id !== r.id && o.home === r.home) : [];
   const refs = (rs: Resident[]) => rs.map((o) => o.gone ? NAMES[lang][o.nameIdx] : name(lang, o)).join(', ');
   const family = (lbl: string, rs: Resident[]) => rs.length ? `<div class="why">${lbl}: ${refs(rs)}</div>` : '';
-  const rec = sim.chron.filter((c) => c.rid === r.id && c.k !== 'baby').slice(-5).reverse();
+  const rec = sim.chron.filter((c) => c.rid === r.id || c.rid2 === r.id).slice(-5).reverse();
   const history = rec.length ? `<div class="why">${ko ? '최근 기록' : 'Recent history'}<ul>${rec.map((c) => `<li>${c.d}${ko ? '일' : 'd'} · ${chronLine(c, lang)}</li>`).join('')}</ul></div>` : '';
-  return `<div class="why">${s.home}: ${hb ? `<a data-bld="${hb.id}">${d.kinds.house} #${hb.id}</a>${r.act === 'sleep' && r.arrived ? ' · ' + s.asleep : ''}` : s.homeless}</div>` +
-    (tb && r.act !== 'wander' ? `<div class="why">${s.target}: <a data-bld="${tb.id}">${d.kinds[tb.kind]} #${tb.id}</a></div>` : '') +
+  return `<div class="why">${s.home}: ${hb ? `<button class="panel-link" data-bld="${hb.id}">${d.kinds.house} #${hb.id}</button>${r.act === 'sleep' && r.arrived ? ' · ' + s.asleep : ''}` : s.homeless}</div>` +
+    (tb && r.act !== 'wander' ? `<div class="why">${s.target}: <button class="panel-link" data-bld="${tb.id}">${d.kinds[tb.kind]} #${tb.id}</button></div>` : '') +
     (r.hp !== undefined ? bar(s.hp, r.hp, '#c8625a') : '') + `<div class="sub">${s.age}: ${days}${lang === 'ko' ? '일' : 'd'}</div>` + storyExtra(sim, r, lang) + family(ko ? '부모' : 'Parents', parents) + family(ko ? '자녀' : 'Children', kids) + family(ko ? '동거인' : 'Housemates', housemates) + (r.parents ? `<div class="why">${r.since ?? 1}${ko ? '일에 태어남' : 'd: born here'}</div>` : '') + history;
 }
 const WISH = { ko: ['내 집을 갖고 싶다', '마음 맞는 벗을 사귀고 싶다', '곳간이 가득 찬 걸 보고 싶다', '평화로운 20일을 보내고 싶다', '축제를 즐기고 싶다'], en: ['Wants a home of their own', 'Wants a true friend', 'Wants to see a full storehouse', 'Wants 20 peaceful days', 'Wants to enjoy a festival'] };
 function storyExtra(sim: Sim, r: Resident, lang: Lang) {
   const w = sim.wishOf(r), done = sim.wdone.has(r.id * 8 + w), ko = lang === 'ko';
-  const fr = sim.alive.filter((o) => o.id !== r.id && sim.bond(o.id, r.id) >= 40).map(name.bind(null, lang)).join(', ');
-  const ri = sim.alive.filter((o) => o.id !== r.id && sim.bond(o.id, r.id) <= -40).map(name.bind(null, lang)).join(', ');
-  return `<div class="why">${ko ? '소망' : 'Wish'}: ${WISH[lang][w]}${done ? (ko ? ' ✔' : ' ✔') : ''}</div>` + (fr ? `<div class="why">${ko ? '친구' : 'Friends'}: ${fr}</div>` : '') + (ri ? `<div class="why">${ko ? '앙금' : 'Grudge'}: ${ri}</div>` : '');
+  const bonds = sim.alive.filter((o) => o.id !== r.id && o.visitUntil === undefined).map((o) => ({o, score: Math.round(sim.bond(o.id, r.id))})).filter(({score}) => score !== 0).sort((a,b) => Math.abs(b.score) - Math.abs(a.score));
+  const links = (xs: typeof bonds) => xs.slice(0, 4).map(({o,score}) => `${name(lang, o)} <span class="bond-score">${score > 0 ? '+' : ''}${score}</span>`).join(', ');
+  const group = (title: string, xs: typeof bonds) => xs.length ? `<div class="why">${title}: ${links(xs)}</div>` : '';
+  return `<div class="why">${ko ? '소망' : 'Wish'}: ${WISH[lang][w]}${done ? ' ✔' : ''}</div>` +
+    group(ko ? '친구' : 'Friends', bonds.filter((b) => b.score >= 40)) + group(ko ? '앙금' : 'Grudges', bonds.filter((b) => b.score <= -40)) + group(ko ? '눈에 띄는 관계' : 'Other notable ties', bonds.filter((b) => Math.abs(b.score) < 40));
 }
 export { DAY_SECONDS };

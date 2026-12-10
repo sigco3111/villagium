@@ -399,32 +399,51 @@ canvas.addEventListener('pointerup', (e) => {
   ptr.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
   ray.setFromCamera(ptr, camera);
   let best = -1, bd = 1e9;
-  persons.forEach((p, i) => { const hit = ray.intersectObject(p.root, true)[0]; if (hit && hit.distance < bd) { bd = hit.distance; best = i; } });
+  persons.forEach((p, i) => { if (!visibleResident(i)) return; const hit = ray.intersectObject(p.root, true)[0]; if (hit && hit.distance < bd) { bd = hit.distance; best = i; } });
   if (best < 0) { // forgiving tap: nearest resident within a screen radius
     const v = new THREE.Vector3();
-    persons.forEach((p, i) => { if (sim.residents[i].gone) return; v.copy(p.root.position); v.y += 1; v.project(camera); const dx = (v.x - ptr.x) * innerWidth / 2, dy = (v.y - ptr.y) * innerHeight / 2; const d = Math.hypot(dx, dy); if (d < 34 && d < bd) { bd = d; best = i; } });
+    persons.forEach((p, i) => { if (!visibleResident(i)) return; v.copy(p.root.position); v.y += 1; v.project(camera); const dx = (v.x - ptr.x) * innerWidth / 2, dy = (v.y - ptr.y) * innerHeight / 2; const d = Math.hypot(dx, dy); if (d < 34 && d < bd) { bd = d; best = i; } });
   }
   let bb = -1;
   if (best < 0) { let bd2 = 1e9; bmesh.forEach((m, id) => { const sg = siteOf.get(id); const o = m.visible ? m : sg; if (!o) return; const hit = ray.intersectObject(o, true)[0]; if (hit && hit.distance < bd2) { bd2 = hit.distance; bb = id; } }); }
-  selected = best; selB = bb; renderPanel();
+  follow = false; selected = best; selB = bb; renderPanel();
 });
 function bar(label: string, v: number, invert = false) { const pct = Math.round(invert ? 100 - v : v); return `<div class="bar"><span>${label}</span><i><u style="width:${pct}%"></u></i></div>`; }
+const visibleResident = (i: number) => { const r = sim.residents[i]; return r && !r.gone && !(r.act === 'sleep' && r.arrived && r.home > 0); };
+const residentPanel = $('panel');
+let panelKey = '', panelMarkup = '';
 function renderPanel() {
-  const el = $('panel');
-  if (selB >= 0 && selected < 0 && !inSample) { const b = sim.bld(selB); if (b) { el.hidden = false; el.innerHTML = buildingHTML(sim, b, lang); ring.visible = false; panelHook(el); return; } selB = -1; }
-  if (selected < 0 || !sim.residents[selected] || inSample) { follow = false; el.hidden = true; ring.visible = false; return; }
-  const d = t(lang), r = sim.residents[selected];
+  const el = residentPanel, ko = lang === 'ko';
+  const b = !inSample && selB >= 0 && selected < 0 ? sim.bld(selB) : undefined;
+  const r = !inSample && selected >= 0 ? sim.residents[selected] : undefined;
+  if (selected >= 0 && r?.gone) { selected = -1; follow = false; }
+  if (!b && (!r || r.gone)) { if (!inSample) follow = false; el.hidden = true; ring.visible = false; panelKey = ''; return; }
+  const d = t(lang), key = `${b ? 'b' + b.id : 'r' + r!.id}:${lang}`;
+  if (!r || b) ring.visible = false;
+  if (panelKey !== key) {
+    el.innerHTML = `<div class="panel-controls"><button type="button" data-close="1">${ko ? '닫기' : 'Close'}</button>${r ? '<button type="button" data-follow="1"></button>' : ''}</div><div class="panel-content"></div>`;
+    panelKey = key; panelMarkup = ''; el.scrollTop = 0;
+  }
+  const followButton = el.querySelector<HTMLButtonElement>('[data-follow]');
+  if (followButton) {
+    const label = follow ? (ko ? '추적 중 (끄기)' : 'Following (stop)') : (ko ? '카메라로 따라가기' : 'Follow with camera');
+    if (followButton.textContent !== label) followButton.textContent = label;
+    followButton.setAttribute('aria-pressed', String(follow));
+  }
+  const html = b ? buildingHTML(sim, b, lang) : r ? `<h3>${NAMES[lang][r.nameIdx]}</h3><div class="sub">${ROLE_LABEL[lang][r.role]}${r.home === 0 ? ' · ' + d.homeless : ''}</div><div class="sub">${d.traits[(r.id * 5 + r.nameIdx) % 6]} · ${ko ? `${r.since ?? 1}${d.since}` : `${d.since} ${r.since ?? 1}`}</div>` +
+    bar(d.needs.hunger, r.hunger, true) + bar(d.needs.energy, r.energy) + bar(d.needs.mood, r.mood) + bar(d.needs.disc + ' · ' + d.stages[r.discontent < 15 ? 0 : r.discontent < 50 ? 1 : r.discontent < 80 ? 2 : 3], r.discontent) +
+    `<div class="why">${d.acts[r.act]} · ${d.why[r.why]}</div>` + residentExtra(sim, r, lang) : '';
+  if (panelMarkup !== html) { const content = el.querySelector('.panel-content')!; if (!content.contains(document.activeElement)) { content.innerHTML = html; panelMarkup = html; } }
   el.hidden = false;
-  el.innerHTML = `<h3>${NAMES[lang][r.nameIdx]}</h3><div class="sub">${ROLE_LABEL[lang][r.role]}${r.home === 0 ? ' · ' + d.homeless : ''}</div><div class="sub">${(d as any).traits[(r.id * 5 + r.nameIdx) % 6]} · ${lang === 'ko' ? `${r.since ?? 1}${d.since}` : `${d.since} ${r.since ?? 1}`}</div>` +
-    bar(d.needs.hunger, r.hunger, true) + bar(d.needs.energy, r.energy) + bar(d.needs.mood, r.mood) + bar(d.needs.disc + ' · ' + (d as any).stages[r.discontent < 15 ? 0 : r.discontent < 50 ? 1 : r.discontent < 80 ? 2 : 3], r.discontent) +
-    `<div class="why">${d.acts[r.act]} · ${d.why[r.why]}</div>` + residentExtra(sim, r, lang) + `<div class="why"><a data-follow="1" style="cursor:pointer;text-decoration:underline">${follow ? (lang === 'ko' ? '추적 중 (끄기)' : 'Following (stop)') : (lang === 'ko' ? '카메라로 따라가기' : 'Follow with camera')}</a></div>`;
-  el.querySelectorAll<HTMLElement>('a[data-follow]').forEach((a) => a.onclick = () => { follow = !follow; renderPanel(); });
-  panelHook(el);
 }
-function panelHook(el: HTMLElement) {
-  el.querySelectorAll<HTMLElement>('a[data-res]').forEach((a) => a.onclick = () => { selected = Number(a.dataset.res); selB = -1; renderPanel(); });
-  el.querySelectorAll<HTMLElement>('a[data-bld]').forEach((a) => a.onclick = () => { selB = Number(a.dataset.bld); selected = -1; renderPanel(); });
-}
+residentPanel.onclick = (event) => {
+  const link = (event.target as HTMLElement).closest<HTMLButtonElement>('button'); if (!link) return;
+  if (link.dataset.close) { selected = -1; selB = -1; follow = false; }
+  if (link.dataset.follow) follow = !follow;
+  if (link.dataset.res !== undefined) { const id = Number(link.dataset.res); if (sim.residents[id] && !sim.residents[id].gone) { selected = id; selB = -1; follow = false; } }
+  if (link.dataset.bld !== undefined) { selB = Number(link.dataset.bld); selected = -1; follow = false; }
+  renderPanel();
+};
 let dashOpen = qs.has('dash'), dashSig = '', dashTabId: Tab = 'ov';
 $('dash').onclick = (ev) => {
   const el = ev.target as HTMLElement;
@@ -569,7 +588,7 @@ let lastEv = 0, toastT = 0;
 function updateHud() {
   const d = t(lang), rs = sim.res;
   $('resbar').innerHTML = (['food', 'wood', 'stone', 'tools'] as const).map((k) => `<span>${d.res[k]}<b>${Math.floor(rs[k])}</b></span>`).join('');
-  renderIv(); renderChron(); renderDash();
+  renderIv(); renderChron(); renderDash(); if (selected >= 0 && sim.residents[selected]?.gone) renderPanel();
   { const vn = sim.name + ' · ' + d.tiers[sim.tier]; if ($('vname').textContent !== vn) $('vname').textContent = vn; }
   { const R = sim.raid, al = $('alarm'); const msg = !inSample && R.stage === 'warn' ? d.alarmWarn.replace('{n}', String(R.size)).replace('{s}', String(Math.max(0, Math.ceil(R.t)))) : !inSample && R.stage === 'attack' ? d.alarmAttack.replace('{n}', String(R.raiders.length)) : '';
     if (al.textContent !== msg) al.textContent = msg; document.body.classList.toggle('raid-warn', !inSample && R.stage === 'warn'); document.body.classList.toggle('raid-atk', !inSample && R.stage === 'attack'); document.body.dataset.raid = inSample ? 'none' : R.stage; }
@@ -669,7 +688,7 @@ function frame() {
   if (wf && Math.floor(elapsed * 2) !== propTick) { propTick = Math.floor(elapsed * 2); addBuildingProps(); }
   propGroup.visible = !inSample;
   village.visible = !inSample;
-  if (selected >= 0 && persons[selected] && !inSample) { const pr = persons[selected].root.position; ring.position.set(pr.x, pr.y + 0.05, pr.z); ring.visible = true; if (follow) { const k = Math.min(1, dt * 4), dx = (pr.x - controls.target.x) * k, dz = (pr.z - controls.target.z) * k; controls.target.x += dx; controls.target.z += dz; camera.position.x += dx; camera.position.z += dz; } if (Math.floor(elapsed * 4) !== frameTick) { frameTick = Math.floor(elapsed * 4); renderPanel(); } }
+  if (selected >= 0 && !sim.residents[selected]?.gone && persons[selected] && !inSample) { const pr = persons[selected].root.position; ring.position.set(pr.x, pr.y + 0.05, pr.z); ring.visible = true; if (follow) { const k = Math.min(1, dt * 4), dx = (pr.x - controls.target.x) * k, dz = (pr.z - controls.target.z) * k; controls.target.x += dx; controls.target.z += dz; camera.position.x += dx; camera.position.z += dz; } if (Math.floor(elapsed * 4) !== frameTick) { frameTick = Math.floor(elapsed * 4); renderPanel(); } }
   if (Math.floor(elapsed * 4) !== hudTick) { hudTick = Math.floor(elapsed * 4); updateHud(); }
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('on'); }
   { const k = (keys.has('KeyE') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyQ') || keys.has('ArrowLeft') ? 1 : 0) + rotBtn; if (k) rotateView(k * 1.4 * dt); }
@@ -679,7 +698,7 @@ function frame() {
   if (!noSave && elapsed - lastSave > 10) { lastSave = elapsed; saveNow(); }
   requestAnimationFrame(frame);
 }
-if (selected >= 0) renderPanel();
+if (selected >= 0 || selB >= 0) renderPanel();
 // background progress: while hidden, timers fire (throttled to ~1/min) and each wake catches up the elapsed gap; on return, catch up the remainder. Capped at 8h per absence; paused (speed 0) stays paused.
 const BG_CAP_S = 8 * 3600;
 let lastProgress = Date.now(), bgTimer = 0;

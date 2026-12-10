@@ -2,7 +2,9 @@ import { t, NAMES, type Lang } from './i18n';
 import type { Chron } from './sim/sim';
 
 export function chronLine(c: Chron, lang: Lang): string {
-  const d = t(lang), tpl = (d.chron as Record<string, string>)[c.k.startsWith('built_') ? 'built' : c.k] ?? c.k;
+  const d = t(lang);
+  const deaths = lang === 'ko' ? { died: '{n}이(가) 세상을 떠났습니다.', plagueDeath: '{n}이(가) 역병으로 세상을 떠났습니다.', raidDeath: '{n}이(가) 습격으로 세상을 떠났습니다.' } : { died: '{n} died.', plagueDeath: '{n} died of the plague.', raidDeath: '{n} died in a raid.' };
+  const tpl = (deaths as Record<string, string>)[c.k] ?? (d.chron as Record<string, string>)[c.k.startsWith('built_') ? 'built' : c.k] ?? c.k;
   const kind = c.k.startsWith('built_') ? d.kinds[c.k.slice(6) as keyof typeof d.kinds] : '';
   return tpl.replace('{a}', c.a === undefined ? '' : NAMES[lang][c.a]).replace('{n}', c.a !== undefined && c.k !== 'season' ? NAMES[lang][c.a] : '').replace('{m}', c.b !== undefined && ['friend','rival','mourn'].includes(c.k) ? NAMES[lang][c.b] : '').replace('{b}', c.k === 'baby' && c.b !== undefined ? NAMES[lang][c.b] : String(c.b ?? '')).replace('{t}', c.k === 'tierUp' ? d.tiers[c.b ?? 0] : '').replace('{s}', c.k === 'season' ? d.seasons[c.a ?? 0] : '').replace('{k}', kind);
 }
