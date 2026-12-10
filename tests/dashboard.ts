@@ -115,6 +115,15 @@ resumed.quest = { k: 'stock', goal: 200, end: 60 };
 resumed.res.food = 199.9;
 assert.match(goals(), /Through day 60/);
 assert.match(goals(), /199\/200/);
+assert.match(goals(), /Needs 1 more food/);
+assert.match(goals(), new RegExp(`${60 - resumed.gameDay} game days left`));
+resumed.quest.end = resumed.gameDay;
+assert.match(goals(), /Due today/);
+resumed.quest.end--;
+assert.match(goals(), /Past deadline; awaiting review/);
+resumed.res.food = 200;
+assert.match(goals(), /Target met now/);
+
 resumed.quest = null;
 resumed.qNext = resumed.gameDay + 2;
 assert.match(goals(), new RegExp(`Next goal no earlier than day ${resumed.qNext}`));
