@@ -177,3 +177,8 @@ trading.buildings.push({id: 100, kind: 'house', x: 0, z: 0, ry: 0, progress: .5,
 const housingDash = dashTab(trading, 'en', 'bld', {fem: () => undefined});
 assert.match(housingDash, new RegExp(`Open beds in finished homes</span><b>${trading.count('house') * 2 - 1}<`));
 assert.match(housingDash, /Beds in homes under construction<\/span><b>2</);
+
+assert.doesNotMatch(dashTab(s, 'en', 'eco', {fem: () => undefined}), /Balance not covered by ledger/);
+const oldLedger = dashTab(trading, 'en', 'eco', {fem: () => undefined});
+assert.match(oldLedger, /Recorded net change/);
+assert.match(oldLedger, /Balance not covered by ledger<\/span><b>\+100/);

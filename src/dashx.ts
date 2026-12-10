@@ -204,10 +204,12 @@ export function dashTab(sim: Sim, lang: Lang, tab: Tab, ui: Ui): string {
     const labels = [L('상인', 'Merchants'), L('주점지기', 'Innkeepers'), L('직조공', 'Weavers'), L('이웃 교역', 'Neighbour trade'), L('시장 판매', 'Market sales'), L('시장 구매', 'Market purchases'), L('외교 선물', 'Gifts'), L('용병 고용', 'Hired mercenaries'), L('시장 잔치', 'Market feasts')];
     const values = COIN_KEYS.map((key) => sim.stats.coin[key] ?? 0);
     const total = (xs: number[]) => Math.round(xs.reduce((a, v) => a + Math.abs(v), 0));
+    const net = values.reduce((a, v) => a + v, 0);
+    const opening = sim.coin - net;
     const ledger = (offset: number, length: number) => values.slice(offset, offset + length).map((v, i) => row(labels[i + offset], sg(v))).join('');
     return `<h4>${L('금고', 'Treasury')}</h4>` + row(L('금화', 'Coin'), String(Math.round(sim.coin))) + row(L('직전 일간 증감', 'Last daily change'), sg(delta(6))) + row(L('최고 보유', 'Peak'), String(Math.max(sim.stats.peakCoin, Math.round(sim.coin)))) +
       `<h4>${L('누적 금화 수입', 'Recorded income')}: ${total(values.slice(0, 5))}</h4>` + ledger(0, 5) +
-      `<h4>${L('누적 금화 지출', 'Recorded expenses')}: ${total(values.slice(5))}</h4>` + ledger(5, 4) + since +
+      `<h4>${L('누적 금화 지출', 'Recorded expenses')}: ${total(values.slice(5))}</h4>` + ledger(5, 4) + row(L('기록된 순증감', 'Recorded net change'), sg(net)) + (Math.abs(opening) >= 0.05 ? row(L('장부에 기록되지 않은 잔액', 'Balance not covered by ledger'), sg(opening)) : '') + since +
       `<h4>${L('평판', 'Reputation')}</h4>` + bar(L('평판', 'Rep'), sim.rep, moodCol(sim.rep), String(Math.round(sim.rep))) + row(L('판매 평판 보정', 'Reputation sales multiplier'), `${Math.round((0.8 + sim.rep / 250) * 100)}%`) +
       `<h4>${L('자동 교역 단가', 'Automatic trade rates')}</h4>` + (sim.count('market') ? (['food','wood','stone'] as const).map((key) => row(d.res[key], `${L('판매', 'Sell')} ${sim.sellPrice(key).toFixed(2)}${key === 'stone' ? '' : ` · ${L('구매', 'Buy')} ${sim.buyPrice(key).toFixed(2)}`}`)).join('') + `<div class="hint">${L('단위당 금화. 마을이 자동 교역할 때 적용되며, 석재는 자동 구매하지 않습니다.', 'Coins per unit in automatic trades. The village does not auto-buy stone.')}</div>` : `<div class="hint">${L('장터가 완공되면 표시합니다.', 'Available when a market is finished.')}</div>`) +
       `<h4>${L('금화 추이', 'Coin over time')}</h4>` + chart('eco', '6:#e8d27a', [['#e8d27a', L('금화', 'Coin')]]) +
