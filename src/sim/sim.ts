@@ -98,6 +98,7 @@ export class Sim {
   stats = { from: 1, coin: {} as Partial<Record<CoinKey, number>>, paidMercs: 0, ev: {} as Record<string, number>, born: 0, died: 0, left: 0, peakPop: 0, peakCoin: 0, peakFear: 0, raids: [] as { d: number; k: string; n: number; w: number; x: number; hit: number; food: number; wood: number }[], dis: [] as { d: number; k: string }[], quests: [] as { d: number; k: string; ok: number; goal: number }[], built: 0 };
   /** per-day history rows: day, pop, food, wood, stone, tools, coin, rep, mood, nb0..nb4, born, died, herd, game */
   hist: number[][] = [];
+  get currentRaidImpact() { return this.raid.stage === 'attack' ? { ...this.raidImpact } : null; }
   private raidImpact = { hit: 0, food: 0, wood: 0 };
   private coinChange(key: CoinKey, amount: number) {
     this.coin += amount;

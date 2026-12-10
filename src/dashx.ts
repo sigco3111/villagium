@@ -163,13 +163,14 @@ export function dashTab(sim: Sim, lang: Lang, tab: Tab, ui: Ui): string {
   }
   if (tab === 'thr') {
     const left = sim.nextRaid - sim.time, st = sim.stats, won = st.ev.raidWin ?? 0, lost = st.ev.raidLoss ?? 0;
-    const raids = st.raids, recent = raids[raids.length - 1];
+    const raids = st.raids, recent = raids[raids.length - 1], activeImpact = sim.currentRaidImpact;
     const listedRaids = (ui.allRaids ? raids : raids.slice(-10)).slice().reverse();
     const damage = raids.reduce((a, r) => ({deaths: a.deaths + r.x, hits: a.hits + r.hit, food: a.food + r.food, wood: a.wood + r.wood}), {deaths: 0, hits: 0, food: 0, wood: 0});
     const seen = won + lost;
     const kindL = (x: string) => (x === 'thief' ? L('도둑', 'Thieves') : x === 'arson' ? L('방화', 'Arson') : L('약탈', 'Raid'));
     const disL = (x: string) => ({ fire: L('화재', 'Fire'), drought: L('가뭄', 'Drought'), cold: L('혹한', 'Cold'), plague: L('역병', 'Plague'), blight: L('병충해', 'Blight') } as Record<string, string>)[x] ?? x;
     return `<h4>${L('현재', 'Now')}</h4>` + chips([`${L('위협 단계', 'Threat lv')} ${1 + Math.floor(sim.esc() * 2.5)}`, `${L('공포', 'Fear')} ${sim.fear.toFixed(1)}`, sim.raid.stage === 'none' ? `${L('다음 습격', 'Next raid')} ${left > 0 ? (left / DAY_SECONDS).toFixed(1) + dayU(k) : '?'}` : sim.raid.stage === 'warn' ? `${L('습격까지 게임 시간', 'Attack in (game time)')} ${(sim.raid.t * 24 / DAY_SECONDS).toFixed(1)}${L('시간', 'h')} · ${sim.raid.size}${L('명', '')}` : `${L('습격 진행', 'Raid')} ${sim.raid.raiders.filter((r) => r.state === 'in').length}${L('명', '')}`, `${L('병자', 'Sick')} ${sim.sickCount}`, sim.raid.stage !== 'none' ? `${L('이번 습격 사망', 'Deaths this raid')} ${sim.raidDeaths}` : '', sim.drought > 0 ? L('가뭄 중', 'Drought') : '', sim.cold > 0 ? L('혹한 중', 'Cold') : '', sim.blight > 0 ? L('병충해 중', 'Blight') : ''].filter(Boolean)) +
+      (activeImpact ? `<h4>${L('진행 중인 습격 피해', 'Current raid damage')}</h4>` + chips([`${L('타격', 'Hits')} ${activeImpact.hit}`, `${d.res.food} −${Math.round(activeImpact.food)}`, `${d.res.wood} −${Math.round(activeImpact.wood)}`]) : '') +
       row(L('방어(훈련/방책/용병)', 'Defence (drill/fort/mercs)'), `${sim.drill}/5 · ${sim.fort}/5 · ${sim.merc ? L('고용됨', 'hired') : L('없음', 'none')}`) + row(L('습격 기록', 'Raids'), `${won + lost} (${L('승리', 'wins')} ${won}, ${L('패배', 'losses')} ${lost})`) +
       (seen ? row(L('방어 성공률', 'Defence win rate'), `${Math.round(won / seen * 100)}% (${won}/${seen})`) : '') +
       (recent ? row(L('마지막 습격 종료일', 'Last raid ended'), `${recent.d}${dayU(k)} · ${kindL(recent.k)}`) : '') +

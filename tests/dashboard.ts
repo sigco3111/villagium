@@ -182,3 +182,10 @@ assert.doesNotMatch(dashTab(s, 'en', 'eco', {fem: () => undefined}), /Balance no
 const oldLedger = dashTab(trading, 'en', 'eco', {fem: () => undefined});
 assert.match(oldLedger, /Recorded net change/);
 assert.match(oldLedger, /Balance not covered by ledger<\/span><b>\+100/);
+
+trading.raid.stage = 'warn';
+assert.equal(trading.currentRaidImpact, null);
+assert.doesNotMatch(dashTab(trading, 'en', 'thr', {fem: () => undefined}), /Current raid damage/);
+trading.raid.stage = 'attack';
+assert.deepEqual(trading.currentRaidImpact, {hit:0, food:0, wood:0});
+assert.match(dashTab(trading, 'en', 'thr', {fem: () => undefined}), /Current raid damage<\/h4>.*Hits 0/);
