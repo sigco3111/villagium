@@ -492,7 +492,11 @@ $('dash').onclick = (ev) => {
     return;
   }
   const tab = el.closest<HTMLButtonElement>('button[data-tab]')?.dataset.tab as Tab | undefined;
-  if (tab && TABS.includes(tab)) { dashTabId = tab; $('dash').querySelector('.dash-body')?.scrollTo(0, 0); renderDash(true); }
+  if (tab && TABS.includes(tab)) {
+    const overviewLink = !!el.closest('.dash-over-link');
+    dashTabId = tab; $('dash').querySelector('.dash-body')?.scrollTo(0, 0); renderDash(true);
+    if (overviewLink) $('dash').querySelector<HTMLButtonElement>(`.tabs [data-tab="${tab}"]`)?.focus({preventScroll: true});
+  }
   const range = Number(el.closest<HTMLButtonElement>('button[data-range]')?.dataset.range) as TrendRange;
   if (TREND_RANGES.includes(range)) { dashRange = range; renderDash(true); }
   const bld = sim.bld(Number(el.closest<HTMLButtonElement>('button[data-bld]')?.dataset.bld));

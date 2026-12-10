@@ -12,6 +12,7 @@ const moodCol = (v: number) => (v > 60 ? '#7ab36a' : v > 35 ? '#c8a050' : '#c862
 
 export function dashHTML(sim: Sim, lang: Lang) {
   const d = t(lang), s = S[lang], al = sim.alive.filter((r) => r.visitUntil === undefined);
+  const open = (target: string, label: string) => `<button type="button" class="dash-over-link" data-tab="${target}">${label}</button>`;
   const homeless = al.filter((r) => r.home === 0 && r.role !== 'child').length;
   const stat = sim.raid.stage === 'attack' ? s.atk : sim.raid.stage === 'warn' ? s.warn : s.calm;
   const chips = [`<b class="chip ${sim.raid.stage === 'none' ? '' : 'bad'}">${stat}</b>`, sim.blight > 0 ? `<b class="chip bad">${s.blight}</b>` : '', sim.drought > 0 ? `<b class="chip bad">${lang === 'ko' ? '가뭄' : 'Drought'}</b>` : '', sim.cold > 0 ? `<b class="chip bad">${lang === 'ko' ? '혹한' : 'Cold snap'}</b>` : '', sim.sickCount > 0 ? `<b class="chip bad">${lang === 'ko' ? '역병' : 'Sick'} ${sim.sickCount}</b>` : '', sim.damaged > 0 ? `<b class="chip bad">${s.dmg} ${sim.damaged}</b>` : '', sim.festival > 0 ? `<b class="chip">${s.fest}</b>` : '', homeless ? `<b class="chip">${s.homeless} ${homeless}</b>` : ''].join('');
@@ -24,8 +25,10 @@ export function dashHTML(sim: Sim, lang: Lang) {
     const left = sim.nextRaid - sim.time, raidTxt = sim.raid.stage !== 'none' ? (k ? '진행 중' : 'now') : left > 0 ? `${(left / DAY_SECONDS).toFixed(1)}${k ? '일 뒤' : 'd'}` : '?';
     const up = `${k ? '훈련' : 'Drill'} ${sim.drill}/5 · ${k ? '방책' : 'Fort'} ${sim.fort}/5${sim.merc ? ' · ' + (k ? '용병' : 'Mercs') : ''}`;
     return `<h4>${k ? '마을 목표' : 'Village goal'}</h4>` + (q ? `<div class="sub">${qn} (~${q.end}${k ? '일' : 'd'})</div>` + bar(`${Math.round(qprog)}%`, qprog, '#8fcf6a') : `<div class="sub">${k ? '다음 목표를 기다리는 중' : 'Waiting for the next goal'}</div>`) +
+      open('goal', k ? '목표 상세 보기' : 'View goal details') +
       `<h4>${k ? '위협' : 'Threats'}</h4><div class="chips"><b class="chip ${sim.esc() > 0.5 ? 'bad' : ''}">${k ? '위협 단계' : 'Threat lv'} ${1 + Math.floor(sim.esc() * 2.5)}</b><b class="chip ${sim.fear >= 2 ? 'bad' : ''}">${k ? '공포' : 'Fear'} ${Math.round(sim.fear * 10) / 10}</b><b class="chip">${k ? '다음 습격' : 'Next raid'} ${raidTxt}</b><b class="chip">${up}</b></div>` +
-      `<h4>${k ? '경제' : 'Economy'}</h4>` + bar(`${k ? '평판' : 'Rep'} ${Math.round(sim.rep)}`, sim.rep, sim.rep >= 60 ? '#7ab36a' : sim.rep >= 35 ? '#c8a050' : '#c8625a') + `<div class="chips"><b class="chip">${k ? '금화' : 'Coin'} ${Math.round(sim.coin)}</b><b class="chip">${k ? '도구' : 'Tools'} ${Math.round(sim.res.tools)}</b><b class="chip">${k ? '영향력' : 'Influence'} ${Math.round(sim.influence)}</b>${sim.count('market') > 0 ? `<b class="chip">${k ? '시세' : 'Price'} ${k ? '식' : 'F'}${sim.price('food').toFixed(1)} ${k ? '목' : 'W'}${sim.price('wood').toFixed(1)} ${k ? '석' : 'S'}${sim.price('stone').toFixed(1)}</b>` : ''}</div>`;
+      open('thr', k ? '위협 상세 보기' : 'View threat details') +
+      `<h4>${k ? '경제' : 'Economy'}</h4>` + bar(`${k ? '평판' : 'Rep'} ${Math.round(sim.rep)}`, sim.rep, sim.rep >= 60 ? '#7ab36a' : sim.rep >= 35 ? '#c8a050' : '#c8625a') + `<div class="chips"><b class="chip">${k ? '금화' : 'Coin'} ${Math.round(sim.coin)}</b><b class="chip">${k ? '도구' : 'Tools'} ${Math.round(sim.res.tools)}</b><b class="chip">${k ? '영향력' : 'Influence'} ${Math.round(sim.influence)}</b>${sim.count('market') > 0 ? `<b class="chip">${k ? '시세' : 'Price'} ${k ? '식' : 'F'}${sim.price('food').toFixed(1)} ${k ? '목' : 'W'}${sim.price('wood').toFixed(1)} ${k ? '석' : 'S'}${sim.price('stone').toFixed(1)}</b>` : ''}</div>` + open('eco', k ? '경제 상세 보기' : 'View economy details');
   })()}
   <div class="hint">${lang === 'ko' ? '위 탭에서 항목별 수치와 최근 360일 추이를 확인할 수 있습니다.' : 'Use the tabs for detailed metrics and up to 360 days of trends.'}</div>`;
 }

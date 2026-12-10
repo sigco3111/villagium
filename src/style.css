@@ -232,3 +232,4 @@ button:focus-visible { outline: 2px solid #f1d78f; outline-offset: -3px; }
 .raid-log small { grid-column: 1 / -1; color: var(--ink2); }
 .raid-result.won { color: #b0d4a4; }
 .raid-result.lost { color: #e8a29a; }
+#dash .dash-over-link { min-height: 32px; margin-top: 5px; padding: 4px 8px; background: transparent; color: var(--brass); }
