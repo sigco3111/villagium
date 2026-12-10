@@ -79,3 +79,8 @@ const ecology = dashTab(resumed, 'en', 'res', {fem: () => undefined});
 assert.match(ecology, /Seasonal crop factor<\/span><b>[0-9]+%/);
 assert.match(ecology, /Active stone deposits \/ total<\/span><b>[0-9]+\/[0-9]+/);
 assert.match(ecology, /data-chart="wildlife" data-series="17:#e8d27a,16:#8fcf6a"/);
+
+const danger = dashTab(s, 'en', 'thr', {fem: () => undefined});
+assert.match(danger, /Defence win rate/);
+assert.match(danger, new RegExp(`Damage across ${s.stats.raids.length} recorded raids`));
+assert.match(danger, new RegExp(`Deaths ${s.stats.raids.reduce((a, r) => a + r.x, 0)}`));
