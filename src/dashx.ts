@@ -1,4 +1,4 @@
-import { CAP, COIN_KEYS, DAY_SECONDS, NB_INFO, TIER_POP, MERC_COST, GIFT_COST, Sim, type Bld } from './sim/sim';
+import { CAP, COIN_KEYS, DAY_SECONDS, FARM_SEASON, NB_INFO, TIER_POP, MERC_COST, GIFT_COST, Sim, type Bld } from './sim/sim';
 import { NAMES, ROLE_LABEL, t, Lang } from './i18n';
 
 export const TABS = ['ov', 'pop', 'res', 'bld', 'thr', 'dip', 'eco', 'goal', 'stat'] as const;
@@ -72,9 +72,21 @@ export function dashTab(sim: Sim, lang: Lang, tab: Tab, ui: Ui): string {
       const runway = v <= 0 ? `0${dayU(k)}` : change === undefined || change >= 0 ? '–' : `${(v / -change).toFixed(1)}${dayU(k)}`;
       return (col ? bar(name, v / cap * 100, col, String(Math.round(v))) : row(name, String(Math.round(v)))) + `<div class="why">${L('직전 일간 증감', 'Last daily change')} ${sg(change)} · ${L('고갈까지(추정)', 'Time to zero (est.)')} ${runway}</div>`;
     };
+    const trees = sim.eco.filter((n) => n.kind === 'tree');
+    const mature = trees.filter((n) => n.v >= 1).length;
+    const growing = trees.filter((n) => n.v >= 0 && n.v < 1).length;
+    const nodes = (kind: 'rock' | 'bush') => sim.eco.filter((n) => n.kind === kind);
+    const geology = nodes('rock'), forage = nodes('bush');
+    const available = (ns: typeof geology) => ns.filter((n) => !n.ex && n.v > 0).length;
+    const weather = sim.weather === 'clear' ? L('맑음', 'Clear') : d.weather[sim.weather];
+    const fauna = chart('wildlife', '17:#e8d27a,16:#8fcf6a', [['#e8d27a', L('사슴', 'Deer')], ['#8fcf6a', L('가축', 'Herd')]]);
     return `<h4>${L('재고 · 창고 한도', 'Stock · Storage cap')} ${cap}</h4>` + one(d.res.food, R.food, 2, '#e8d27a') + one(d.res.wood, R.wood, 3, '#c98f5a') + one(d.res.stone, R.stone, 4, '#9fb4c8') + one(d.res.tools, R.tools, 5) + one(L('금화', 'Coin'), sim.coin, 6) +
-      `<div class="hint">${L('감소 중인 항목만 직전 하루와 같은 속도로 줄어든다고 가정합니다.', 'For declining stocks only, based on the last full day.')}</div>` + row(L('사슴 / 가축', 'Deer / herd'), `${sim.game} / ${sim.herd}`) + row(L('성숙 나무 수 / 시작 대비', 'Mature trees vs. start'), Math.round(sim.forestFrac * 100) + '%') +
+      `<div class="hint">${L('감소 중인 항목만 직전 하루와 같은 속도로 줄어든다고 가정합니다.', 'For declining stocks only, based on the last full day.')}</div>` +
       `<h4>${L('자원 추이', 'Stock over time')}</h4>` + chart('res', '2:#e8d27a,3:#c98f5a,4:#9fb4c8,5:#8fcf6a', [['#e8d27a', d.res.food], ['#c98f5a', d.res.wood], ['#9fb4c8', d.res.stone], ['#8fcf6a', d.res.tools]]) +
+      `<h4>${L('생태와 계절', 'Ecology and season')}</h4>` + row(L('날씨', 'Weather'), `${d.seasons[sim.season]} · ${weather}`) + row(L('농사 계절 계수', 'Seasonal crop factor'), `${Math.round(FARM_SEASON[sim.season] * 100)}%`) +
+      row(L('성숙한 나무 / 시작 대비', 'Mature trees / vs. start'), `${mature} / ${Math.round(mature / sim.treeBase * 100)}%`) + row(L('자라는 나무', 'Growing trees'), String(growing)) + row(L('활성 돌무더기 / 전체', 'Active stone deposits / total'), `${available(geology)}/${geology.length}`) + row(L('활성 덤불 / 전체', 'Active forage bushes / total'), `${available(forage)}/${forage.length}`) +
+      row(L('사슴 / 가축', 'Deer / herd'), `${sim.game} / ${sim.herd}`) + row(L('겨울 늑대', 'Winter wolves'), String(sim.wolves)) + fauna +
+      `<div class="hint">${L('농사 계수는 계절 영향만 표시합니다. 비·가뭄·병충해의 영향은 별도입니다.', 'The crop factor covers the season only. Rain, drought and blight affect output separately.')}</div>` +
       `<h4>${L('시장 시세', 'Market prices')}</h4>` + (sim.count('market') > 0 ? chips([`${d.res.food} ${sim.price('food').toFixed(2)}`, `${d.res.wood} ${sim.price('wood').toFixed(2)}`, `${d.res.stone} ${sim.price('stone').toFixed(2)}`]) : `<div class="sub">${L('시장이 없습니다', 'No market yet')}</div>`) +
       `<h4>${L('일일 생산 추정(전문 직업)', 'Daily output (trades, est.)')}</h4>` + chips(prodChips(sim, lang));
   }

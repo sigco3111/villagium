@@ -74,3 +74,8 @@ resumed.nb = [65, 61, 52, 21, 60];
 assert.match(dip(), /Sellsword aid<\/span><b>Eligible/);
 resumed.nbAid = resumed.time + DAY_SECONDS;
 assert.match(dip(), /Sellsword aid<\/span><b>Cooldown: 1.0d/);
+
+const ecology = dashTab(resumed, 'en', 'res', {fem: () => undefined});
+assert.match(ecology, /Seasonal crop factor<\/span><b>[0-9]+%/);
+assert.match(ecology, /Active stone deposits \/ total<\/span><b>[0-9]+\/[0-9]+/);
+assert.match(ecology, /data-chart="wildlife" data-series="17:#e8d27a,16:#8fcf6a"/);
