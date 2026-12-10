@@ -201,13 +201,35 @@ function syncFlags() {
   for (const b of sim.buildings) { if (b.progress < 1) continue; const top = b.kind === 'tower' ? 5.6 : b.kind === 'chapel' ? 4.6 : b.kind === 'tavern' ? 3.6 : b.kind === 'market' ? 3.2 : 0; if (top) life.addFlag(b.id, b.x, terrain.heightAt(b.x, b.z) + top, b.z, b.kind === 'tower' ? 0xc8403a : b.kind === 'chapel' ? 0xf2efe6 : b.kind === 'tavern' ? 0xe0a030 : 0x3a8f5a); }
 }
 let overEl: HTMLDivElement | null = null;
+let reviewingEndedVillage = false, endOverlayLang: Lang | null = null;
 function syncOver() {
   if (!sim.over) { if (overEl) { overEl.remove(); overEl = null; } return; }
-  if (overEl) return; const d = t(lang);
-  overEl = document.createElement('div'); overEl.style.cssText = 'position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(8,10,18,.82);color:#fff;z-index:50;font-size:18px;text-align:center';
-  overEl.innerHTML = `<div style="font-size:26px;font-weight:700">${d.overTitle}</div><div>${d.overBody.replace('{d}', String(sim.gameDay))}</div><button style="font-size:16px;padding:10px 22px;border-radius:8px;border:0;background:#e8c46a;cursor:pointer">${d.overBtn}</button>`;
-  overEl.querySelector('button')!.onclick = () => { noSave = true; localStorage.removeItem(SAVE_KEY); localStorage.removeItem(SAVE_TS); location.reload(); };
-  document.body.appendChild(overEl);
+  if (overEl && endOverlayLang === lang) return;
+  if (!overEl) { overEl = document.createElement('div'); overEl.id = 'village-ending'; document.body.appendChild(overEl); }
+  endOverlayLang = lang;
+  const d = t(lang), ko = lang === 'ko';
+  overEl.classList.toggle('reviewing', reviewingEndedVillage);
+  overEl.setAttribute('aria-label', d.overTitle);
+  if (reviewingEndedVillage) {
+    overEl.innerHTML = `<button type="button" data-ending="show">${ko ? '마을 결말 보기' : 'View village ending'}</button>`;
+  } else {
+    overEl.innerHTML = `<div class="village-end-card"><h2>${d.overTitle}</h2><p>${d.overBody.replace('{d}', String(sim.gameDay))}</p><button type="button" data-ending="review">${ko ? '마을 기록 돌아보기' : 'Review village records'}</button><button type="button" data-ending="new">${d.overBtn}</button></div>`;
+  }
+  overEl.onclick = (event) => {
+    const action = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-ending]')?.dataset.ending;
+    if (action === 'new') {
+      if (!confirm(ko ? '새 마을을 시작하면 이 마을의 저장 기록이 지워집니다. 계속할까요?' : 'Starting over erases this village’s saved records. Continue?')) return;
+      noSave = true; localStorage.removeItem(SAVE_KEY); localStorage.removeItem(SAVE_TS); location.reload();
+    }
+    if (action === 'review' || action === 'show') {
+      reviewingEndedVillage = action === 'review'; endOverlayLang = null; syncOver();
+      if (reviewingEndedVillage) {
+        chronOpen = false; ivOpen = false; dashOpen = true; dashTabId = 'stat';
+        renderIv(true); renderChron(true); renderDash(true);
+        $('dash').querySelector<HTMLButtonElement>('[data-tab=stat]')?.focus({ preventScroll: true });
+      } else overEl?.querySelector<HTMLButtonElement>('[data-ending=review]')?.focus({ preventScroll: true });
+    }
+  };
 }
 function syncGraves() {
   if (graveMeshes.length === sim.graves.length) return;
@@ -379,7 +401,7 @@ function refreshUI() {
   }
 }
 $('btn-view').onclick = () => setView(!inSample);
-$('btn-lang').onclick = () => { lang = lang === 'ko' ? 'en' : 'ko'; localStorage.setItem(LANG_KEY, lang); if (!save?.name || sim.name === t('ko').defaultName || sim.name === t('en').defaultName) sim.name = t(lang).defaultName; refreshUI(); sndLabel(); };
+$('btn-lang').onclick = () => { lang = lang === 'ko' ? 'en' : 'ko'; localStorage.setItem(LANG_KEY, lang); if (!save?.name || sim.name === t('ko').defaultName || sim.name === t('en').defaultName) sim.name = t(lang).defaultName; refreshUI(); sndLabel(); syncOver(); };
 let noSave = false;
 $('btn-new').onclick = () => { if (confirm(t(lang).confirmNew)) { noSave = true; localStorage.removeItem(SAVE_KEY); localStorage.removeItem(SAVE_TS); location.reload(); } };
 
@@ -619,8 +641,8 @@ function updateHud() {
   $('resbar').innerHTML = (['food', 'wood', 'stone', 'tools'] as const).map((k) => `<span>${d.res[k]}<b>${Math.floor(rs[k])}</b></span>`).join('');
   renderIv(); renderChron(); renderDash(); if (selected >= 0 && sim.residents[selected]?.gone) renderPanel();
   { const vn = sim.name + ' · ' + d.tiers[sim.tier]; if ($('vname').textContent !== vn) $('vname').textContent = vn; }
-  { const R = sim.raid, al = $('alarm'); const msg = !inSample && R.stage === 'warn' ? d.alarmWarn.replace('{n}', String(R.size)).replace('{s}', String(Math.max(0, Math.ceil(R.t)))) : !inSample && R.stage === 'attack' ? d.alarmAttack.replace('{n}', String(R.raiders.length)) : '';
-    if (al.textContent !== msg) al.textContent = msg; document.body.classList.toggle('raid-warn', !inSample && R.stage === 'warn'); document.body.classList.toggle('raid-atk', !inSample && R.stage === 'attack'); document.body.dataset.raid = inSample ? 'none' : R.stage; }
+  { const R = sim.raid, al = $('alarm'); const msg = !inSample && !sim.over && R.stage === 'warn' ? d.alarmWarn.replace('{n}', String(R.size)).replace('{s}', String(Math.max(0, Math.ceil(R.t)))) : !inSample && !sim.over && R.stage === 'attack' ? d.alarmAttack.replace('{n}', String(R.raiders.length)) : '';
+    if (al.textContent !== msg) al.textContent = msg; document.body.classList.toggle('raid-warn', !inSample && !sim.over && R.stage === 'warn'); document.body.classList.toggle('raid-atk', !inSample && !sim.over && R.stage === 'attack'); document.body.dataset.raid = inSample || sim.over ? 'none' : R.stage; }
   const ev = sim.events[sim.events.length - 1];
   if (ev && ev.t !== lastEv) { lastEv = ev.t; cue(ev.key); $('toast').textContent = `${ev.kind ? d.kinds[ev.kind] + ' ' : ''}${d.ev[ev.key as keyof typeof d.ev] ?? ev.key}`; $('toast').classList.add('on'); toastT = 4; }
 }
