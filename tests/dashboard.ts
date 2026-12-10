@@ -167,3 +167,13 @@ assert.equal(chronMatches({d: 18, k: 'raidWin'}, 'ko', '１８일차'), true);
 assert.equal(chronMatches({d: 118, k: 'raidWin'}, 'ko', '18'), false);
 assert.equal(chronMatches({d: 18, k: 'raidWin'}, 'en', ' DAY  18 '), true);
 assert.equal(chronMatches({d: 18, k: 'raidDeath', a: 1}, 'en', 'IN  A RAID'), true);
+
+const housed = trading.alive.find(r => r.visitUntil === undefined)!;
+const house = trading.buildings.find(b => b.kind === 'house' && b.progress >= 1)!;
+assert.ok(house);
+for (const r of trading.alive) r.home = 0;
+housed.home = house.id;
+trading.buildings.push({id: 100, kind: 'house', x: 0, z: 0, ry: 0, progress: .5, users: []});
+const housingDash = dashTab(trading, 'en', 'bld', {fem: () => undefined});
+assert.match(housingDash, new RegExp(`Open beds in finished homes</span><b>${trading.count('house') * 2 - 1}<`));
+assert.match(housingDash, /Beds in homes under construction<\/span><b>2</);
