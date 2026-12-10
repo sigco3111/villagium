@@ -20,3 +20,12 @@ export function chronCategory(key: string): Exclude<Category, 'all'> {
   if (/^(arrive|baby|died|oldAge|left|grown|elderNow|friend|rival|memorial|mourn|spec_|wish|diary_)/.test(key)) return 'people';
   return 'village';
 }
+
+const cleanSearch = (s: string) => s.normalize('NFKC').trim().toLowerCase().replace(/\s+/gu, ' ');
+/** A bare number or a localized day label matches an exact day, not a partial day number. */
+export function chronMatches(c: Chron, lang: Lang, query: string): boolean {
+  const q = cleanSearch(query);
+  if (!q) return true;
+  const day = q.match(/^(?:day\s*|d\s*)?(\d+)(?:\s*(?:일차|일|d))?$/u);
+  return day ? c.d === Number(day[1]) : cleanSearch(chronLine(c, lang)).includes(q);
+}

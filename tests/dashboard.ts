@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { Sim, DAY_SECONDS, type SaveData } from '../src/sim/sim';
 import { Terrain } from '../src/gfx/terrain';
-import { chronCategory, chronLine } from '../src/chronicle';
+import { chronCategory, chronLine, chronMatches } from '../src/chronicle';
 import { dashTab, TABS, trendRows, trendCsv, notableDays, drawDashCharts } from '../src/dashx';
 
 const s = new Sim(new Terrain(1), 1, 'Dashboard test');
@@ -162,3 +162,8 @@ assert.ok(rates.includes(`Buy ${buyFood.toFixed(2)}`));
 trading.stepTrade();
 assert.ok(Math.abs((trading.stats.coin.sales ?? 0) / (trading.cap() - trading.res.stone) - sellStone) < 1e-8);
 assert.ok(Math.abs(-(trading.stats.coin.buy ?? 0) / (trading.res.food - 10) - buyFood) < 1e-8);
+
+assert.equal(chronMatches({d: 18, k: 'raidWin'}, 'ko', '１８일차'), true);
+assert.equal(chronMatches({d: 118, k: 'raidWin'}, 'ko', '18'), false);
+assert.equal(chronMatches({d: 18, k: 'raidWin'}, 'en', ' DAY  18 '), true);
+assert.equal(chronMatches({d: 18, k: 'raidDeath', a: 1}, 'en', 'IN  A RAID'), true);

@@ -16,7 +16,7 @@ import { loadWF } from './gfx/wf';
 import { FOOTPRINT, KINDS, makeBuilding } from './gfx/buildings';
 import { Sim, SaveData, DAY_SECONDS, Bld, Focus, INF_CAP, NB_INFO } from './sim/sim';
 import { dashHTML, buildingHTML, residentExtra } from './dash';
-import { CATEGORIES, categoryNames, chronCategory, chronLine, type Category } from './chronicle';
+import { CATEGORIES, categoryNames, chronCategory, chronLine, chronMatches, type Category } from './chronicle';
 import { TABS, TREND_RANGES, tabBar, dashTab, drawDashCharts, trendControls, trendCsv, type Tab, type TrendRange } from './dashx';
 import { Life } from './gfx/life';
 import { Lang, NAMES, ROLE_LABEL, t } from './i18n';
@@ -679,7 +679,7 @@ function renderChron(force = false) {
   el.querySelector<HTMLButtonElement>('button[data-book]')!.disabled = !sim.chron.length;
   const q = chronQuery.trim().toLowerCase();
   const base = chronFilter === 'all' ? sim.chron : sim.chron.filter((c) => chronCategory(c.k) === chronFilter);
-  const available = q ? base.filter((c) => chronLine(c, lang).toLowerCase().includes(q) || String(c.d).includes(q)) : base;
+  const available = q ? base.filter((c) => chronMatches(c, lang, q)) : base;
   const rows = available.slice().reverse().map((c) => {
     const legacy = c.rid === undefined && c.a !== undefined && c.k !== 'season' ? sim.residents.filter((r) => r.nameIdx === c.a) : [];
     const person = c.rid !== undefined ? sim.residents[c.rid] : legacy.length === 1 ? legacy[0] : undefined;
