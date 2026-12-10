@@ -205,3 +205,17 @@ const storePanel = buildingHTML(stockVillage, store, 'en');
 assert.match(storePanel, /Storage cap \+120 per resource/);
 assert.match(storePanel, /Village stock \/ cap per resource/);
 assert.ok(storePanel.includes(`Tools 42/${stockVillage.cap()}`));
+
+const peopleVillage = new Sim(new Terrain(1), 1, 'Population panel');
+assert.equal(peopleVillage.alive.length, 4);
+[0, 19.6, 39.49, 100].forEach((mood, i) => { peopleVillage.alive[i].mood = mood; });
+peopleVillage.residents.push({...peopleVillage.alive[0], id: 4, visitUntil: DAY_SECONDS, mood: 100});
+const peoplePanel = dashTab(peopleVillage, 'en', 'pop', {fem: () => undefined});
+assert.match(peoplePanel, /Age and sex \(4\)/);
+assert.match(peoplePanel, /Visitors \(not in population\)<\/span><b>1/);
+assert.match(peoplePanel, /Median mood<\/span><b>30\/100/);
+for (const [bucket, n] of [['0–19', 1], ['20–39', 2], ['40–59', 0], ['60–79', 0], ['80–100', 1]] as const) {
+  assert.match(peoplePanel, new RegExp(`${bucket}</span><i><u[^>]+></u></i><em>${n}</em>`));
+}
+peopleVillage.residents.forEach((r) => { r.gone = true; });
+assert.match(dashTab(peopleVillage, 'en', 'pop', {fem: () => undefined}), /Median mood<\/span><b>–/);

@@ -71,7 +71,9 @@ export function dashTab(sim: Sim, lang: Lang, tab: Tab, ui: Ui): string {
     let f = 0, m = 0; for (const r of al) { const x = ui.fem(r.id); if (x === true) f++; else if (x === false) m++; }
     const roles: Record<string, number> = {}; al.forEach((r) => { roles[r.role] = (roles[r.role] ?? 0) + 1; });
     const mx = Math.max(1, ...Object.values(roles));
-    const mb = [0, 0, 0, 0, 0]; al.forEach((r) => { mb[Math.max(0, Math.min(4, Math.floor(r.mood / 20)))]++; });
+    const mb = [0, 0, 0, 0, 0];
+    al.forEach((r) => { mb[Math.max(0, Math.min(4, Math.floor(Math.round(r.mood) / 20)))]++; });
+    const visitors = sim.alive.length - al.length;
     const riskGroups = [
       { title: L('환자', 'Sick'), detail: (r: (typeof al)[number]) => L(`남은 질병 수치 ${r.sick ?? 0}`, `Remaining illness counter ${r.sick ?? 0}`), test: (r: (typeof al)[number]) => !!r.sick, score: (r: (typeof al)[number]) => r.sick ?? 0 },
       { title: L('부상', 'Hurt'), detail: (r: (typeof al)[number]) => L(`체력 ${Math.floor(r.hp ?? 100)}/100`, `HP ${Math.floor(r.hp ?? 100)}/100`), test: (r: (typeof al)[number]) => (r.hp ?? 100) < 60, score: (r: (typeof al)[number]) => 100 - (r.hp ?? 100) },
@@ -88,10 +90,12 @@ export function dashTab(sim: Sim, lang: Lang, tab: Tab, ui: Ui): string {
     const activityRows = [...activity.entries()].sort((a, b) => b[1] - a[1]).map(([act, n]) => bar(d.acts[act], n / Math.max(1, al.length) * 100, '#9fb4c8', String(n))).join('');
     const days = al.length ? Math.round(al.reduce((a, r) => a + Math.max(1, sim.gameDay - (r.since ?? 1) + 1), 0) / al.length) : 0;
     const sorted = al.slice().sort((a, b) => a.mood - b.mood);
+    const mid = Math.floor(sorted.length / 2);
+    const median = sorted.length ? (sorted[mid].mood + sorted[Math.floor((sorted.length - 1) / 2)].mood) / 2 : null;
     const list = (xs: typeof al) => xs.map((r) => `<button class="dash-person" data-res="${r.id}">${NAMES[lang][r.nameIdx]}</button> ${rl(r.role)} ${Math.round(r.mood)}`).join(' · ');
     return `<h4>${L('연령·성별', 'Age and sex')} (${al.length})</h4>` + bar(L('아이', 'Children'), (kids / Math.max(1, al.length)) * 100, '#8fcf6a', String(kids)) + bar(L('성인', 'Adults'), (adults / Math.max(1, al.length)) * 100, '#e8d27a', String(adults)) + bar(L('어르신', 'Elders'), (eld / Math.max(1, al.length)) * 100, '#9fb4c8', String(eld)) + bar(L('여성', 'Female'), (f / Math.max(1, al.length)) * 100, '#d86a9a', String(f)) + bar(L('남성', 'Male'), (m / Math.max(1, al.length)) * 100, '#6a9ad8', String(m)) + (al.length > f + m ? row(L('집계 중', 'Not counted yet'), String(al.length - f - m)) : '') +
-      row(L('평균 거주 기간', 'Avg time here'), days + dayU(k)) + row(L('태어남 / 사망 / 떠남', 'Born / died / left'), `${sim.stats.born} / ${sim.stats.died} / ${sim.stats.left}`) + since +
-      `<h4>${L('기분 분포', 'Mood spread')}</h4>` + mb.map((n, i) => bar(`${i * 20}-${i * 20 + 20}`, (n / Math.max(1, al.length)) * 100, moodCol(i * 20 + 10), String(n))).join('') +
+      row(L('현재 방문객 (인구 제외)', 'Visitors (not in population)'), String(visitors)) + row(L('평균 거주 기간', 'Avg time here'), al.length ? days + dayU(k) : '–') + row(L('태어남 / 사망 / 떠남', 'Born / died / left'), `${sim.stats.born} / ${sim.stats.died} / ${sim.stats.left}`) + since +
+      `<h4>${L('기분 분포', 'Mood spread')}</h4>` + row(L('기분 중앙값', 'Median mood'), median === null ? '–' : `${Math.round(median)}/100`) + mb.map((n, i) => bar(`${i * 20}–${i === 4 ? 100 : i * 20 + 19}`, (n / Math.max(1, al.length)) * 100, moodCol(i * 20 + 10), String(n))).join('') +
       `<h4>${L('건강·상태', 'Health')}</h4>` + chips(riskGroups.map(({title, residents}) => `${title} ${residents.length}`)) + (watch ? `<div class="hint">${L('상태별로 최대 6명까지 표시합니다. 여러 상태에 해당하면 중복으로 표시될 수 있습니다.', 'Shows up to six per condition. A resident may appear in several groups.')}</div>${watch}` : `<div class="hint">${L('현재 표시할 주민이 없습니다.', 'No residents meet these conditions.')}</div>`) +
       `<h4>${L('지금 하는 일', 'Current activities')} (${al.length})</h4>` + (activityRows || `<div class="sub">${L('남아 있는 주민이 없습니다.', 'No residents remain.')}</div>`) +
       (al.length ? `<div class="hint">${L(`이동 중 ${moving}명. 목적지로 가는 주민은 도착 후 할 일에 포함합니다.`, `${moving} in transit. Travelling residents count toward their intended activity.`)}</div>` : '') +
