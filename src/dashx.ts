@@ -25,17 +25,29 @@ export function trendCsv(history: number[][], lang: Lang): string {
   return '\ufeff' + [quoted, ...history.map((r) => headers.map((_, i) => Number.isFinite(r[i]) ? String(r[i]) : '').join(',')), ''].join('\r\n');
 }
 const chart = (id: string, series: string, legend: [string, string][]) => `<canvas class="dcx" data-chart="${id}" data-series="${series}" width="320" height="110" aria-hidden="true"></canvas><div class="dcx-summary"></div><div class="legend">${legend.map(([c, n]) => `<span style="color:${c}">■ ${n}</span>`).join('')}</div>`;
-/** Memorable single days derived from the saved per-day history (columns see Sim.hist). Per-day births and deaths come from deltas of the cumulative columns, so the first saved row has no per-day value. */
+/** Records from daily snapshots. Birth/death counts compare consecutive snapshots, not exact event dates. */
 export function notableDays(history: number[][], lang: Lang): [string, string][] {
   const k = lang === 'ko', day = (n: number) => (k ? `${n}일차` : `day ${n}`);
   if (!history.length) return [];
   const maxAt = (i: number) => history.reduce((a, r) => (r[i] > a[i] ? r : a));
   const minAt = (i: number) => history.reduce((a, r) => (r[i] < a[i] ? r : a));
-  const maxDelta = (i: number) => { let v = 0, d = 0; for (let n = 1; n < history.length; n++) { const x = history[n][i] - history[n - 1][i]; if (x > v) { v = x; d = history[n][0]; } } return [v, d] as const; };
-  const peak = maxAt(1), moodHi = maxAt(8), moodLo = minAt(8), [born, bornDay] = maxDelta(14), [died, diedDay] = maxDelta(15);
-  const out: [string, string][] = [[k ? '최고 인구' : 'Most people', `${peak[1]}${k ? '명' : ''} · ${day(peak[0])}`]];
-  out.push([k ? '하루 최다 출생' : 'Most births in a day', born ? `${born}${k ? '명' : ''} · ${day(bornDay)}` : k ? '아직 없음' : 'none yet']);
-  if (died) out.push([k ? '하루 최다 사망' : 'Most deaths in a day', `${died}${k ? '명' : ''} · ${day(diedDay)}`]);
+  const maxDelta = (i: number) => {
+    let v = 0, d = 0, pairs = 0;
+    for (let n = 1; n < history.length; n++) {
+      const a = history[n - 1], b = history[n];
+      if (b[0] !== a[0] + 1 || !Number.isFinite(a[i]) || !Number.isFinite(b[i]) || b[i] < a[i]) continue;
+      pairs++;
+      const x = b[i] - a[i];
+      if (x > v) { v = x; d = b[0]; }
+    }
+    return {v, d, pairs};
+  };
+  const peak = maxAt(1), moodHi = maxAt(8), moodLo = minAt(8), born = maxDelta(14), died = maxDelta(15);
+  const span = (n: number) => k ? `${n - 1}–${n}일차 표본 사이` : `between days ${n - 1} and ${n}`;
+  const interval = ({v, d, pairs}: ReturnType<typeof maxDelta>) => v ? `${v}${k ? '명' : ''} · ${span(d)}` : pairs ? (k ? '기록된 변화 없음' : 'No recorded change') : (k ? '연속 기록 부족' : 'No consecutive samples');
+  const out: [string, string][] = [[k ? '표본 최고 인구' : 'Highest sampled population', `${peak[1]}${k ? '명' : ''} · ${day(peak[0])}`]];
+  out.push([k ? '연속 표본 간 최다 출생' : 'Most births between samples', interval(born)]);
+  out.push([k ? '연속 표본 간 최다 사망' : 'Most deaths between samples', interval(died)]);
   out.push([k ? '가장 밝았던 날' : 'Brightest mood', `${moodHi[8]} · ${day(moodHi[0])}`]);
   out.push([k ? '가장 가라앉은 날' : 'Lowest mood', `${moodLo[8]} · ${day(moodLo[0])}`]);
   return out;
@@ -213,7 +225,7 @@ export function dashTab(sim: Sim, lang: Lang, tab: Tab, ui: Ui): string {
       `<h4>${L('누적', 'Totals')}</h4>` + row(L('태어남', 'Born'), String(st.born)) + row(L('사망', 'Deaths'), String(st.died)) + row(L('떠남', 'Left'), String(st.left)) + row(L('완공한 건물', 'Buildings finished'), String(st.built)) +
       row(L('습격(막음/피해)', 'Raids (held/lost)'), `${won + lost} (${won}/${lost})`) + row(L('목표(달성/실패)', 'Goals (done/missed)'), `${ev.questOk ?? 0}/${ev.questNo ?? 0}`) +
       `<h4>${L('사건 횟수', 'Event counts')}</h4>` + chips(Object.entries({ fire: L('화재', 'Fire'), drought: L('가뭄', 'Drought'), cold: L('혹한', 'Cold'), plague: L('역병', 'Plague'), blight: L('병충해', 'Blight'), merc: L('용병', 'Mercs'), gift: L('선물', 'Gifts'), feast: L('잔치', 'Feasts'), drill: L('훈련', 'Drills'), fort: L('방책', 'Forts'), migrant: L('이주민', 'Migrants'), tierUp: L('단계 상승', 'Tier ups') }).map(([key, nm]) => `${nm} ${ev[key] ?? 0}`)) +
-      (notable.length ? `<h4>${L('특별한 날', 'Notable days')}</h4>` + notable.map(([a, b]) => row(a, b)).join('') : '') +
+      (notable.length ? `<h4>${L('특별한 날', 'Notable days')}</h4><div class="hint">${L(`저장된 ${H.length}개 일별 표본(${H[0][0]}–${last[0]}일차) 기준. 날짜가 건너뛴 구간은 출생·사망 비교에서 제외합니다.`, `Based on ${H.length} saved daily samples (days ${H[0][0]}–${last[0]}). Gaps are excluded from birth and death comparisons.`)}</div>` + notable.map(([a, b]) => row(a, b)).join('') : '') +
       since + `<h4>${L('평균 기분 추이', 'Average mood over time')}</h4>` + chart('stat', '8:#c8a050', [['#c8a050', L('평균 기분', 'Mood')]]) +
       `<h4>${L('기록 다운로드', 'Download records')}</h4><button type="button" class="dash-export" data-export="csv" ${H.length ? '' : 'disabled'}>${L('일별 통계 CSV 다운로드', 'Download daily statistics CSV')}</button><div class="hint">${H.length ? L(`선택 기간과 무관하게 일별 기록 전체(${H.length}행, 최대 360일)를 저장합니다.`, `Exports all ${H.length} saved daily samples (up to 360), regardless of selected range.`) : L('하루가 지나면 다운로드할 수 있습니다.', 'Available after the first daily sample.')}</div>`;
   }

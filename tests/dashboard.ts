@@ -91,11 +91,11 @@ assert.match(activities, new RegExp(`${resumed.alive.filter((r) => r.visitUntil 
 
 assert.deepEqual(notableDays([], 'ko'), []);
 const nd = notableDays([[1, 5, 0, 0, 0, 0, 10, 50, 60, 0, 0, 0, 0, 0, 0, 0, 0, 0], [2, 9, 0, 0, 0, 0, 12, 55, 70, 0, 0, 0, 0, 0, 2, 1, 0, 0], [3, 7, 0, 0, 0, 0, 9, 45, 30, 0, 0, 0, 0, 0, 2, 4, 0, 0]], 'ko');
-assert.deepEqual(nd, [['최고 인구', '9명 · 2일차'], ['하루 최다 출생', '2명 · 2일차'], ['하루 최다 사망', '3명 · 3일차'], ['가장 밝았던 날', '70 · 2일차'], ['가장 가라앉은 날', '30 · 3일차']]);
-assert.deepEqual(notableDays([[1, 5, 0, 0, 0, 0, 10, 50, 60, 0, 0, 0, 0, 0, 0, 0, 0, 0]], 'en').map((r) => r[1]), ['5 · day 1', 'none yet', '60 · day 1', '60 · day 1']);
+assert.deepEqual(nd, [['표본 최고 인구', '9명 · 2일차'], ['연속 표본 간 최다 출생', '2명 · 1–2일차 표본 사이'], ['연속 표본 간 최다 사망', '3명 · 2–3일차 표본 사이'], ['가장 밝았던 날', '70 · 2일차'], ['가장 가라앉은 날', '30 · 3일차']]);
+assert.deepEqual(notableDays([[1, 5, 0, 0, 0, 0, 10, 50, 60, 0, 0, 0, 0, 0, 0, 0, 0, 0]], 'en').map((r) => r[1]), ['5 · day 1', 'No consecutive samples', 'No consecutive samples', '60 · day 1', '60 · day 1']);
 const statKo = dashTab(resumed, 'ko', 'stat', {fem: () => undefined});
 assert.match(statKo, /특별한 날/);
-assert.match(statKo, /최고 인구<\/span><b>[0-9]+명 · [0-9]+일차/);
+assert.match(statKo, /표본 최고 인구<\/span><b>[0-9]+명 · [0-9]+일차/);
 assert.match(statKo, /최근 재해/);
 assert.doesNotMatch(dashTab(old, 'ko', 'stat', {fem: () => undefined}), /특별한 날/);
 console.log('Notable-days records and last-disaster rendering passed');
@@ -119,3 +119,8 @@ resumed.qNext = resumed.gameDay + 2;
 assert.match(goals(), new RegExp(`Next goal no earlier than day ${resumed.qNext}`));
 resumed.over = true;
 assert.match(goals(), /Village ended/);
+
+const firstSample = [1, 5, 0, 0, 0, 0, 10, 50, 60, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+const gapSample = [...firstSample]; gapSample[0] = 5; gapSample[14] = 9;
+const nextSample = [...gapSample]; nextSample[0] = 6; nextSample[14] = 10;
+assert.deepEqual(notableDays([firstSample, gapSample, nextSample], 'en').slice(1, 3), [['Most births between samples', '1 · between days 5 and 6'], ['Most deaths between samples', 'No recorded change']]);
