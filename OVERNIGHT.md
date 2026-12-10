@@ -56,3 +56,7 @@ Mercenaries: 200 coin, during a raid, hit raiders x1.5 for that raid; delegate h
 
 ## R2-C trial effects
 - Burning buildings now show flames and smoke for the fire disaster (sim.fires, visual only, not saved). Cold snap: breath puffs on residents. Drought: floating dust motes. No external assets added (pixelfx licence check not completed, so none used).
+
+## R2-D village goal quests
+- One goal at a time (stock food / build a market / reach +3 residents), 8-10 day window, next one 8 days after. Success: rep +5, influence +5, mood +10. Failure: rep -2, mood -4. Chronicle lines, toast, and the goal is shown in the intervention panel. Saved (quest, qNext, qN).
+- Soaks: no-intervention over 21-28 days on 6/6 seeds; delegate 300 days alive on seeds 3 (pop 54) and 4 (pop 30).
