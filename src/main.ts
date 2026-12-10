@@ -210,10 +210,14 @@ function syncOver() {
   const d = t(lang), ko = lang === 'ko';
   overEl.classList.toggle('reviewing', reviewingEndedVillage);
   overEl.setAttribute('aria-label', d.overTitle);
+  $('hud').inert = !reviewingEndedVillage;
+  if (reviewingEndedVillage) { overEl.removeAttribute('role'); overEl.removeAttribute('aria-modal'); }
+  else { overEl.setAttribute('role', 'dialog'); overEl.setAttribute('aria-modal', 'true'); }
   if (reviewingEndedVillage) {
     overEl.innerHTML = `<button type="button" data-ending="show">${ko ? '마을 결말 보기' : 'View village ending'}</button>`;
   } else {
     overEl.innerHTML = `<div class="village-end-card"><h2>${d.overTitle}</h2><p>${d.overBody.replace('{d}', String(sim.gameDay))}</p><button type="button" data-ending="review">${ko ? '마을 기록 돌아보기' : 'Review village records'}</button><button type="button" data-ending="new">${d.overBtn}</button></div>`;
+    overEl.querySelector<HTMLButtonElement>('[data-ending=review]')?.focus({ preventScroll: true });
   }
   overEl.onclick = (event) => {
     const action = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-ending]')?.dataset.ending;
@@ -386,6 +390,8 @@ function refreshUI() {
   renderPanel(); $('btn-iv').style.display = inSample ? 'none' : ''; $('btn-chr').style.display = inSample ? 'none' : ''; renderChron(true); renderIv(true); renderDash(true);
   const d = t(lang);
   document.documentElement.lang = lang;
+  $('speed').setAttribute('aria-label', lang === 'ko' ? '게임 속도' : 'Game speed');
+  $('btn-lang').setAttribute('aria-label', lang === 'ko' ? '영어로 바꾸기' : 'Switch to Korean');
   $('btn-view').textContent = inSample ? d.viewBack : d.view;
   $('btn-lang').textContent = d.lang;
   $('btn-new').textContent = d.newVillage;
@@ -401,7 +407,7 @@ function refreshUI() {
   }
 }
 $('btn-view').onclick = () => setView(!inSample);
-$('btn-lang').onclick = () => { lang = lang === 'ko' ? 'en' : 'ko'; localStorage.setItem(LANG_KEY, lang); if (!save?.name || sim.name === t('ko').defaultName || sim.name === t('en').defaultName) sim.name = t(lang).defaultName; refreshUI(); sndLabel(); syncOver(); renderSaveStatus(); };
+$('btn-lang').onclick = () => { lang = lang === 'ko' ? 'en' : 'ko'; localStorage.setItem(LANG_KEY, lang); if (!save?.name || sim.name === t('ko').defaultName || sim.name === t('en').defaultName) sim.name = t(lang).defaultName; refreshUI(); sndLabel(); qLabel(); syncOver(); renderSaveStatus(); };
 let noSave = false;
 $('btn-new').onclick = () => { if (confirm(t(lang).confirmNew)) { noSave = true; localStorage.removeItem(SAVE_KEY); localStorage.removeItem(SAVE_TS); location.reload(); } };
 
@@ -501,6 +507,11 @@ $('dash').onclick = (ev) => {
 function setBtn(id: string, html: string, open: boolean) {
   const b = $(id); if (b.dataset.h !== html) { b.dataset.h = html; b.innerHTML = html; }
   b.classList.toggle('on', open); b.setAttribute('aria-pressed', open ? 'true' : 'false');
+  const panel = id === 'btn-dash' ? 'dash' : id === 'btn-chr' ? 'chron' : id === 'btn-iv' ? 'iv' : undefined;
+  if (panel) {
+    b.setAttribute('aria-controls', panel); b.setAttribute('aria-expanded', String(open));
+    b.setAttribute('aria-label', b.querySelector('.bt')?.textContent?.trim() ?? b.textContent?.trim() ?? '');
+  }
 }
 function renderDash(force = false) {
   const el = $('dash'); el.hidden = !dashOpen || inSample; document.body.classList.toggle('dash-open', dashOpen && !inSample);
@@ -566,10 +577,18 @@ function renderIv(force = false) {
 }
 const keys = new Set<string>(); let rotBtn = 0;
 function rotateView(a: number) { const o = camera.position.clone().sub(controls.target); const c = Math.cos(a), sn = Math.sin(a); camera.position.set(controls.target.x + o.x * c - o.z * sn, camera.position.y, controls.target.z + o.x * sn + o.z * c); }
-addEventListener('keydown', (e) => { if (!(e.target instanceof HTMLInputElement)) keys.add(e.code); });
+addEventListener('keydown', (e) => {
+  if (e.code === 'Escape' && (!sim.over || reviewingEndedVillage)) {
+    if (!residentPanel.hidden && !(e.target instanceof HTMLElement && e.target.closest('#dash, #chron, #iv'))) { selected = -1; selB = -1; follow = false; renderPanel(); return; }
+    const id = chronOpen ? 'btn-chr' : ivOpen ? 'btn-iv' : dashOpen ? 'btn-dash' : undefined;
+    if (id) { e.preventDefault(); $(id).click(); $(id).focus(); }
+    return;
+  }
+  if (!(e.target instanceof HTMLElement && e.target.closest('input,button'))) keys.add(e.code);
+});
 addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 for (const [id, v] of [['rot-l', -1], ['rot-r', 1]] as const) { const b = $(id); b.onpointerdown = () => { rotBtn = v; }; b.onpointerup = b.onpointerleave = b.onpointercancel = () => { if (rotBtn === v) rotBtn = 0; }; }
-const sndLabel = () => { const b = $('btn-snd'); b.innerHTML = `<span class="ic">${soundOn ? '🔊' : '🔇'}</span><span class="bt"> ${soundOn ? (lang === 'ko' ? '소리 켜짐' : 'Sound on') : (lang === 'ko' ? '소리 꺼짐' : 'Sound off')}</span>`; b.setAttribute('aria-pressed', String(soundOn)); b.setAttribute('aria-label', soundOn ? 'sound on' : 'sound off'); };
+const sndLabel = () => { const b = $('btn-snd'); b.innerHTML = `<span class="ic">${soundOn ? '🔊' : '🔇'}</span><span class="bt"> ${soundOn ? (lang === 'ko' ? '소리 켜짐' : 'Sound on') : (lang === 'ko' ? '소리 꺼짐' : 'Sound off')}</span>`; b.setAttribute('aria-pressed', String(soundOn)); b.setAttribute('aria-label', lang === 'ko' ? (soundOn ? '소리 켜짐' : '소리 꺼짐') : (soundOn ? 'Sound on' : 'Sound off')); };
 $('btn-snd').onclick = () => { setSound(!soundOn); sndLabel(); };
 sndLabel();
 const qLabel = () => { const b = $('btn-q'); b.innerHTML = `<span class="ic">${quality === 'high' ? '\u2728' : '\u26a1'}</span><span class="bt"> ${quality === 'high' ? (lang === 'ko' ? '\ud654\uc9c8 \ub192\uc74c' : 'High quality') : (lang === 'ko' ? '\ud654\uc9c8 \ub0ae\uc74c' : 'Low quality')}</span>`; b.setAttribute('aria-pressed', String(quality === 'high')); };
