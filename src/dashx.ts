@@ -1,0 +1,147 @@
+import { CAP, COIN_KEYS, DAY_SECONDS, NB_INFO, TIER_POP, MERC_COST, GIFT_COST, Sim } from './sim/sim';
+import { NAMES, ROLE_LABEL, t, Lang } from './i18n';
+
+export const TABS = ['ov', 'pop', 'res', 'bld', 'thr', 'dip', 'eco', 'goal', 'stat'] as const;
+export type Tab = (typeof TABS)[number];
+const TAB_L: Record<Tab, [string, string]> = { ov: ['개요', 'Overview'], pop: ['인구', 'People'], res: ['자원', 'Stock'], bld: ['건물', 'Build'], thr: ['위협', 'Threats'], dip: ['외교', 'Diplomacy'], eco: ['경제', 'Economy'], goal: ['목표', 'Goals'], stat: ['통계', 'Stats'] };
+export const tabBar = (tab: Tab, lang: Lang) => `<div class="tabs">${TABS.map((k) => `<button data-tab="${k}" aria-pressed="${k === tab}">${TAB_L[k][lang === 'ko' ? 0 : 1]}</button>`).join('')}</div>`;
+
+const bar = (label: string, v: number, col = 'var(--brass)', val = '') => `<div class="bar"><span>${label}</span><i><u style="width:${Math.max(0, Math.min(100, Math.round(v)))}%;background:${col}"></u></i><em>${val}</em></div>`;
+const row = (a: string, b: string) => `<div class="kv"><span>${a}</span><b>${b}</b></div>`;
+const chips = (xs: string[]) => `<div class="chips">${xs.map((x) => `<b class="chip">${x}</b>`).join('')}</div>`;
+const chart = (id: string, series: string, legend: [string, string][]) => `<canvas class="dcx" data-chart="${id}" data-series="${series}" width="320" height="110"></canvas><div class="legend">${legend.map(([c, n]) => `<span style="color:${c}">■ ${n}</span>`).join('')}</div>`;
+const moodCol = (v: number) => (v > 60 ? '#7ab36a' : v > 35 ? '#c8a050' : '#c8625a');
+const dayU = (k: boolean) => (k ? '일' : 'd');
+
+type Ui = { fem: (id: number) => boolean | undefined };
+
+export function dashTab(sim: Sim, lang: Lang, tab: Tab, ui: Ui): string {
+  const k = lang === 'ko', d = t(lang), L = (a: string, b: string) => (k ? a : b);
+  const al = sim.alive.filter((r) => r.visitUntil === undefined), H = sim.hist, last = H[H.length - 1], prev = H[H.length - 2];
+  const rl = (r: string) => (ROLE_LABEL[lang] as Record<string, string>)[r] ?? r;
+  const delta = (i: number) => (last && prev ? last[i] - prev[i] : undefined);
+  const sg = (v: number | undefined) => v === undefined ? '–' : (v > 0 ? '+' : '') + Math.round(v * 10) / 10;
+  const since = `<div class="hint">${L(`기록 시작: ${sim.stats.from}일차`, `Tracking since day ${sim.stats.from}`)}</div>`;
+  if (tab === 'pop') {
+    const kids = al.filter((r) => r.role === 'child').length, eld = al.filter((r) => r.role === 'elder').length, adults = al.length - kids - eld;
+    let f = 0, m = 0; for (const r of al) { const x = ui.fem(r.id); if (x === true) f++; else if (x === false) m++; }
+    const roles: Record<string, number> = {}; al.forEach((r) => { roles[r.role] = (roles[r.role] ?? 0) + 1; });
+    const mx = Math.max(1, ...Object.values(roles));
+    const mb = [0, 0, 0, 0, 0]; al.forEach((r) => { mb[Math.max(0, Math.min(4, Math.floor(r.mood / 20)))]++; });
+    const sick = al.filter((r) => r.sick).length, hurt = al.filter((r) => (r.hp ?? 100) < 60).length, hungry = al.filter((r) => r.hunger > 70).length, tired = al.filter((r) => r.energy < 25).length, unhappy = al.filter((r) => r.discontent > 50).length, homeless = al.filter((r) => r.home === 0 && r.role !== 'child').length;
+    const days = al.length ? Math.round(al.reduce((a, r) => a + Math.max(1, sim.gameDay - (r.since ?? 1) + 1), 0) / al.length) : 0;
+    const sorted = al.slice().sort((a, b) => a.mood - b.mood);
+    const list = (xs: typeof al) => xs.map((r) => `<button class="dash-person" data-res="${r.id}">${NAMES[lang][r.nameIdx]}</button> ${rl(r.role)} ${Math.round(r.mood)}`).join(' · ');
+    return `<h4>${L('연령·성별', 'Age and sex')} (${al.length})</h4>` + bar(L('아이', 'Children'), (kids / Math.max(1, al.length)) * 100, '#8fcf6a', String(kids)) + bar(L('성인', 'Adults'), (adults / Math.max(1, al.length)) * 100, '#e8d27a', String(adults)) + bar(L('어르신', 'Elders'), (eld / Math.max(1, al.length)) * 100, '#9fb4c8', String(eld)) + bar(L('여성', 'Female'), (f / Math.max(1, al.length)) * 100, '#d86a9a', String(f)) + bar(L('남성', 'Male'), (m / Math.max(1, al.length)) * 100, '#6a9ad8', String(m)) + (al.length > f + m ? row(L('집계 중', 'Not counted yet'), String(al.length - f - m)) : '') +
+      row(L('평균 거주 기간', 'Avg time here'), days + dayU(k)) + row(L('태어남 / 사망 / 떠남', 'Born / died / left'), `${sim.stats.born} / ${sim.stats.died} / ${sim.stats.left}`) + since +
+      `<h4>${L('기분 분포', 'Mood spread')}</h4>` + mb.map((n, i) => bar(`${i * 20}-${i * 20 + 20}`, (n / Math.max(1, al.length)) * 100, moodCol(i * 20 + 10), String(n))).join('') +
+      `<h4>${L('건강·상태', 'Health')}</h4>` + chips([`${L('병자', 'Sick')} ${sick}`, `${L('부상', 'Hurt')} ${hurt}`, `${L('배고픔', 'Hungry')} ${hungry}`, `${L('지침', 'Tired')} ${tired}`, `${L('불만', 'Unhappy')} ${unhappy}`, `${L('집 없음', 'Homeless')} ${homeless}`]) +
+      `<h4>${L('직업', 'Jobs')} (${Object.keys(roles).length})</h4>` + Object.entries(roles).sort((a, b) => b[1] - a[1]).map(([r, n]) => bar(rl(r), (n / mx) * 100, 'var(--brass)', String(n))).join('') +
+      `<h4>${L('인구 추이', 'Population over time')}</h4>` + chart('pop', '1:#8fcf6a,14:#e8d27a,15:#c8625a', [['#8fcf6a', L('인구', 'Pop')], ['#e8d27a', L('누적 출생', 'Births')], ['#c8625a', L('누적 사망', 'Deaths')]]) +
+      (sorted.length ? `<h4>${L('기분이 낮은 주민', 'Lowest mood')}</h4><div class="why">${list(sorted.slice(0, 5))}</div><h4>${L('기분이 높은 주민', 'Highest mood')}</h4><div class="why">${list(sorted.slice(-5).reverse())}</div>` : '');
+  }
+  if (tab === 'res') {
+    const cap = sim.cap(), R = sim.res;
+    const one = (name: string, v: number, i: number, col?: string) => {
+      const change = delta(i);
+      const runway = v <= 0 ? `0${dayU(k)}` : change === undefined || change >= 0 ? '–' : `${(v / -change).toFixed(1)}${dayU(k)}`;
+      return (col ? bar(name, v / cap * 100, col, String(Math.round(v))) : row(name, String(Math.round(v)))) + `<div class="why">${L('직전 일간 증감', 'Last daily change')} ${sg(change)} · ${L('고갈까지(추정)', 'Time to zero (est.)')} ${runway}</div>`;
+    };
+    return `<h4>${L('재고 · 창고 한도', 'Stock · Storage cap')} ${cap}</h4>` + one(d.res.food, R.food, 2, '#e8d27a') + one(d.res.wood, R.wood, 3, '#c98f5a') + one(d.res.stone, R.stone, 4, '#9fb4c8') + one(d.res.tools, R.tools, 5) + one(L('금화', 'Coin'), sim.coin, 6) +
+      `<div class="hint">${L('감소 중인 항목만 직전 하루와 같은 속도로 줄어든다고 가정합니다.', 'For declining stocks only, based on the last full day.')}</div>` + row(L('사슴 / 가축', 'Deer / herd'), `${sim.game} / ${sim.herd}`) + row(L('성숙 나무 수 / 시작 대비', 'Mature trees vs. start'), Math.round(sim.forestFrac * 100) + '%') +
+      `<h4>${L('자원 추이', 'Stock over time')}</h4>` + chart('res', '2:#e8d27a,3:#c98f5a,4:#9fb4c8,5:#8fcf6a', [['#e8d27a', d.res.food], ['#c98f5a', d.res.wood], ['#9fb4c8', d.res.stone], ['#8fcf6a', d.res.tools]]) +
+      `<h4>${L('시장 시세', 'Market prices')}</h4>` + (sim.count('market') > 0 ? chips([`${d.res.food} ${sim.price('food').toFixed(2)}`, `${d.res.wood} ${sim.price('wood').toFixed(2)}`, `${d.res.stone} ${sim.price('stone').toFixed(2)}`]) : `<div class="sub">${L('시장이 없습니다', 'No market yet')}</div>`) +
+      `<h4>${L('일일 생산 추정(전문 직업)', 'Daily output (trades, est.)')}</h4>` + chips(prodChips(sim, lang));
+  }
+  if (tab === 'bld') {
+    const bk: Record<string, { n: number; users: number }> = {}; let sites = 0; const site: string[] = [];
+    for (const b of sim.buildings) { if (b.progress >= 1) { const e = (bk[b.kind] ??= { n: 0, users: 0 }); e.n++; e.users += sim.alive.filter((r) => r.target === b.id && r.arrived && r.act !== 'sleep').length; } else { sites++; site.push(`${d.kinds[b.kind]} ${Math.round(b.progress * 100)}%`); } }
+    const houses = bk.house?.n ?? 0, occ = al.filter((r) => r.home !== 0).length;
+    if (bk.house) bk.house.users = occ;
+    return `<h4>${L('건물 현황', 'Buildings')}</h4>` + Object.entries(bk).map(([kd, e]) => bar(`${(d.kinds as Record<string, string>)[kd]} ×${e.n}`, CAP[kd as 'house'] > 0 ? (e.users / (CAP[kd as 'house'] * e.n)) * 100 : 0, '#c8a050', CAP[kd as 'house'] > 0 ? `${e.users}/${CAP[kd as 'house'] * e.n}` : '')).join('') +
+      row(L('주거 수용', 'Housing'), `${occ}/${houses * CAP.house}`) + row(L('집 없는 주민', 'Homeless'), String(al.filter((r) => r.home === 0 && r.role !== 'child').length)) + row(L('복구가 필요한 피해 점수', 'Damage needing repair'), String(sim.damaged)) + row(L('불타는 지점', 'Fire sites'), String(sim.fires.length)) +
+      row(L('마을 단계', 'Tier'), d.tiers[sim.tier]) + row(L('마을 공사 횟수', 'Village works'), String(sim.works)) +
+      `<h4>${L('공사 중', 'Under construction')} (${sites})</h4><div class="why">${site.join(' · ') || L('없음', 'none')}</div>` +
+      `<h4>${L('방어 시설', 'Defences')}</h4>` + chips([`${L('훈련', 'Drill')} ${sim.drill}/5`, `${L('방책', 'Fort')} ${sim.fort}/5`, `${L('망루', 'Towers')} ${sim.count('tower')}`, `${L('경비', 'Guards')} ${al.filter((r) => r.role === 'guard').length}`]);
+  }
+  if (tab === 'thr') {
+    const left = sim.nextRaid - sim.time, st = sim.stats, won = st.ev.raidWin ?? 0, lost = st.ev.raidLoss ?? 0;
+    const kindL = (x: string) => (x === 'thief' ? L('도둑', 'Thieves') : x === 'arson' ? L('방화', 'Arson') : L('약탈', 'Raid'));
+    const disL = (x: string) => ({ fire: L('화재', 'Fire'), drought: L('가뭄', 'Drought'), cold: L('혹한', 'Cold'), plague: L('역병', 'Plague'), blight: L('병충해', 'Blight') } as Record<string, string>)[x] ?? x;
+    return `<h4>${L('현재', 'Now')}</h4>` + chips([`${L('위협 단계', 'Threat lv')} ${1 + Math.floor(sim.esc() * 2.5)}`, `${L('공포', 'Fear')} ${sim.fear.toFixed(1)}`, sim.raid.stage === 'none' ? `${L('다음 습격', 'Next raid')} ${left > 0 ? (left / DAY_SECONDS).toFixed(1) + dayU(k) : '?'}` : sim.raid.stage === 'warn' ? `${L('습격까지 게임 시간', 'Attack in (game time)')} ${(sim.raid.t * 24 / DAY_SECONDS).toFixed(1)}${L('시간', 'h')} · ${sim.raid.size}${L('명', '')}` : `${L('습격 진행', 'Raid')} ${sim.raid.raiders.filter((r) => r.state === 'in').length}${L('명', '')}`, `${L('병자', 'Sick')} ${sim.sickCount}`, sim.drought > 0 ? L('가뭄 중', 'Drought') : '', sim.cold > 0 ? L('혹한 중', 'Cold') : '', sim.blight > 0 ? L('병충해 중', 'Blight') : ''].filter(Boolean)) +
+      row(L('방어(훈련/방책/용병)', 'Defence (drill/fort/mercs)'), `${sim.drill}/5 · ${sim.fort}/5 · ${sim.merc ? L('고용됨', 'hired') : L('없음', 'none')}`) + row(L('습격 기록', 'Raids'), `${won + lost} (${L('승리', 'wins')} ${won}, ${L('패배', 'losses')} ${lost})`) +
+      `<h4>${L('습격 이력', 'Raid log')}</h4><div class="why">${st.raids.slice(-10).reverse().map((x) => `${x.d}${dayU(k)} ${kindL(x.k)} ${x.n}${L('명', '')} ${x.w ? '✔' : '✘'} · ${L('사망', 'Deaths')} ${x.x} · ${L('타격', 'Hits')} ${x.hit} · ${d.res.food} −${Math.round(x.food)} · ${d.res.wood} −${Math.round(x.wood)}`).join('<br>') || L('아직 없음', 'none yet')}</div>` +
+      `<h4>${L('재난·질병 이력', 'Disasters')}</h4><div class="why">${st.dis.slice(-10).reverse().map((x) => `${x.d}${dayU(k)} ${disL(x.k)}`).join('<br>') || L('아직 없음', 'none yet')}</div>` +
+      `<h4>${L('피해 누적', 'Totals')}</h4>` + chips([`${L('역병 사망', 'Plague deaths')} ${sim.plagueDeaths}`, `${L('최고 공포', 'Peak fear')} ${st.peakFear}`, `${L('묘비', 'Graves')} ${sim.graves.length}`]);
+  }
+  if (tab === 'dip') {
+    const eff = [L('금화 +1, 식량 +0.5/일 (40+)', 'coin +1, food +0.5/day (40+)'), L('식량 +1.2/일 (40+), 기근 지원(55+)', 'food +1.2/day (40+), famine aid (55+)'), L('습격 때 용병 지원 (55+)', 'sellswords at a raid (55+)'), L('20 미만이면 약탈, 습격 +25%', 'below 20: raids you, bigger raids'), L('병자 회복, 기분 (40+)', 'heals, mood (40+)')];
+    const aid = Math.max(0, (sim.nbAid - sim.time) / DAY_SECONDS);
+    return `<h4>${L('이웃 5개 마을', 'Five neighbours')}</h4>` + NB_INFO.map((n, i) => bar(`${k ? n.ko : n.en}`, sim.nb[i], sim.nb[i] >= 55 ? '#7ab36a' : sim.nb[i] >= 20 ? '#c8a050' : '#c8625a', String(Math.round(sim.nb[i]))) + `<div class="why" style="margin:-2px 0 5px">${k ? n.tko : n.ten} · ${eff[i]}</div>`).join('') +
+      row(L('용병 지원 대기', 'Aid cooldown'), aid > 0 ? aid.toFixed(1) + dayU(k) : L('가능', 'ready')) + row(L('선물 비용', 'Gift cost'), `${GIFT_COST} ${L('금화', 'coin')}`) + row(L('보낸 선물', 'Gifts sent'), String(sim.stats.ev.gift ?? 0)) +
+      `<h4>${L('우호도 추이', 'Goodwill over time')}</h4>` + chart('nb', '9:#e8d27a,10:#8fcf6a,11:#c8625a,12:#d86a2a,13:#9a7ad8', NB_INFO.map((n, i) => [['#e8d27a', '#8fcf6a', '#c8625a', '#d86a2a', '#9a7ad8'][i], k ? n.ko : n.en] as [string, string]));
+  }
+  if (tab === 'eco') {
+    const labels = [L('상인', 'Merchants'), L('주점지기', 'Innkeepers'), L('직조공', 'Weavers'), L('이웃 교역', 'Neighbour trade'), L('시장 판매', 'Market sales'), L('시장 구매', 'Market purchases'), L('외교 선물', 'Gifts'), L('용병 고용', 'Hired mercenaries'), L('시장 잔치', 'Market feasts')];
+    const values = COIN_KEYS.map((key) => sim.stats.coin[key] ?? 0);
+    const total = (xs: number[]) => Math.round(xs.reduce((a, v) => a + Math.abs(v), 0));
+    const ledger = (offset: number, length: number) => values.slice(offset, offset + length).map((v, i) => row(labels[i + offset], sg(v))).join('');
+    return `<h4>${L('금고', 'Treasury')}</h4>` + row(L('금화', 'Coin'), String(Math.round(sim.coin))) + row(L('직전 일간 증감', 'Last daily change'), sg(delta(6))) + row(L('최고 보유', 'Peak'), String(Math.max(sim.stats.peakCoin, Math.round(sim.coin)))) +
+      `<h4>${L('누적 금화 수입', 'Recorded income')}: ${total(values.slice(0, 5))}</h4>` + ledger(0, 5) +
+      `<h4>${L('누적 금화 지출', 'Recorded expenses')}: ${total(values.slice(5))}</h4>` + ledger(5, 4) + since +
+      `<h4>${L('평판', 'Reputation')}</h4>` + bar(L('평판', 'Rep'), sim.rep, moodCol(sim.rep), String(Math.round(sim.rep))) + row(L('판매 평판 보정', 'Reputation sales multiplier'), `${Math.round((0.8 + sim.rep / 250) * 100)}%`) +
+      `<h4>${L('금화 추이', 'Coin over time')}</h4>` + chart('eco', '6:#e8d27a', [['#e8d27a', L('금화', 'Coin')]]) +
+      `<h4>${L('평판 추이', 'Reputation over time')}</h4>` + chart('rep', '7:#8fcf6a', [['#8fcf6a', L('평판', 'Rep')]]);
+  }
+  if (tab === 'goal') {
+    const q = sim.quest, qs = sim.stats.quests, ok = sim.stats.ev.questOk ?? 0, failed = sim.stats.ev.questNo ?? 0;
+    const qn = (kd: string, g: number) => (kd === 'stock' ? L(`식량 ${g} 모으기`, `Stock ${g} food`) : kd === 'market' ? L('장터 짓기', 'Build a market') : L(`주민 ${g}명`, `Reach ${g} residents`));
+    const nextTier = TIER_POP[Math.min(TIER_POP.length - 1, sim.tier + 1)];
+    return `<h4>${L('진행 중인 목표', 'Current goal')}</h4>` + (q ? `<div class="sub">${qn(q.k, q.goal)} (~${q.end}${dayU(k)})</div>` + bar('', q.k === 'stock' ? (sim.res.food / q.goal) * 100 : q.k === 'market' ? (sim.count('market') > 0 ? 100 : 0) : (al.length / q.goal) * 100, '#8fcf6a') : `<div class="sub">${L('다음 목표 대기 중', 'Waiting for the next goal')}</div>`) +
+      row(L('달성 / 실패', 'Done / missed'), `${ok} / ${failed}`) + `<h4>${L('목표 이력', 'History')}</h4><div class="why">${qs.slice(-10).reverse().map((x) => `${x.d}${dayU(k)} ${x.ok ? '✔' : '✘'} ${qn(x.k, x.goal)}`).join('<br>') || L('아직 없음', 'none yet')}</div>` +
+      `<h4>${L('마을 성장', 'Growth')}</h4>` + row(L('현재 단계', 'Tier'), d.tiers[sim.tier]) + row(L('다음 단계 인구', 'Next tier pop'), sim.tier + 1 < TIER_POP.length ? `${al.length}/${nextTier}` : L('최고', 'max')) + bar(L('진행', 'Progress'), sim.tier + 1 < TIER_POP.length ? (al.length / nextTier) * 100 : 100, '#8fcf6a') + row(L('이룬 소원', 'Wishes met'), String(sim.wdone.size));
+  }
+  if (tab === 'stat') {
+    const st = sim.stats, ev = st.ev, won = ev.raidWin ?? 0, lost = ev.raidLoss ?? 0;
+    return `<h4>${L('기록', 'Records')}</h4>` + row(L('경과 일수', 'Days'), String(sim.gameDay)) + row(L('최고 인구', 'Peak population'), String(Math.max(st.peakPop, al.length))) + row(L('최고 금화', 'Peak coin'), String(Math.max(st.peakCoin, Math.round(sim.coin)))) + row(L('최고 공포', 'Peak fear'), String(st.peakFear)) +
+      `<h4>${L('누적', 'Totals')}</h4>` + row(L('태어남', 'Born'), String(st.born)) + row(L('사망', 'Deaths'), String(st.died)) + row(L('떠남', 'Left'), String(st.left)) + row(L('완공한 건물', 'Buildings finished'), String(st.built)) +
+      row(L('습격(막음/피해)', 'Raids (held/lost)'), `${won + lost} (${won}/${lost})`) + row(L('목표(달성/실패)', 'Goals (done/missed)'), `${ev.questOk ?? 0}/${ev.questNo ?? 0}`) +
+      `<h4>${L('사건 횟수', 'Event counts')}</h4>` + chips(Object.entries({ fire: L('화재', 'Fire'), drought: L('가뭄', 'Drought'), cold: L('혹한', 'Cold'), plague: L('역병', 'Plague'), blight: L('병충해', 'Blight'), merc: L('용병', 'Mercs'), gift: L('선물', 'Gifts'), feast: L('잔치', 'Feasts'), drill: L('훈련', 'Drills'), fort: L('방책', 'Forts'), migrant: L('이주민', 'Migrants'), tierUp: L('단계 상승', 'Tier ups') }).map(([key, nm]) => `${nm} ${ev[key] ?? 0}`)) +
+      since + `<h4>${L('평균 기분 추이', 'Average mood over time')}</h4>` + chart('stat', '8:#c8a050', [['#c8a050', L('평균 기분', 'Mood')]]);
+  }
+  return '';
+}
+
+function prodChips(sim: Sim, lang: Lang): string[] {
+  const k = lang === 'ko', n = (r: string) => sim.alive.filter((x) => x.role === r && x.visitUntil === undefined).length;
+  const v: [string, number, string][] = [['hunter', 0.6, k ? '식량' : 'food'], ['fisher', 0.6, k ? '식량' : 'food'], ['herder', 0.4, k ? '식량' : 'food'], ['woodcutter', 0.8, k ? '목재' : 'wood'], ['miner', 0.6, k ? '석재' : 'stone'], ['smith', 0.4, k ? '도구' : 'tools']];
+  return v.filter(([r]) => n(r) > 0).map(([r, x, u]) => `${(ROLE_LABEL[lang] as Record<string, string>)[r]} +${(x * n(r)).toFixed(1)} ${u}`).concat(v.every(([r]) => n(r) === 0) ? [k ? '전문 직업 없음' : 'no trades yet'] : []);
+}
+
+/** line charts over the saved per-day history (columns see Sim.hist) */
+export function drawDashCharts(root: HTMLElement, sim: Sim, lang: Lang) {
+  const history = sim.hist;
+  root.querySelectorAll<HTMLCanvasElement>('canvas.dcx').forEach((cv) => {
+    const g = cv.getContext('2d'); if (!g) return;
+    const w = cv.width, h = cv.height, x1 = 30, x2 = w - 12, y1 = 11, y2 = h - 19;
+    const day = (n: number) => lang === 'ko' ? `${n}일` : `D${n}`;
+    g.clearRect(0, 0, w, h); g.font = '10px sans-serif'; g.fillStyle = '#d2cbb8';
+    if (history.length < 2) { g.fillText(lang === 'ko' ? '이틀치 기록부터 추이가 표시됩니다.' : 'Trends need two days of data.', 10, 22); return; }
+    const series = (cv.dataset.series ?? '').split(',').map((s) => { const [n, color] = s.split(':'); return { i: Number(n), color }; });
+    const max = Math.max(4, ...history.flatMap((r) => series.map(({i}) => r[i])));
+    const unit = 10 ** Math.floor(Math.log10(max / 4));
+    const top = ['stat', 'nb', 'rep'].includes(cv.dataset.chart ?? '') ? 100 : Math.ceil(max / (4 * unit)) * 4 * unit;
+    for (let i = 0; i <= 4; i++) {
+      const y = y2 - (y2-y1) * i / 4;
+      g.strokeStyle = 'rgba(255,255,255,.14)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x1, y); g.lineTo(x2, y); g.stroke();
+      g.textAlign = 'right'; g.fillText(String(top * i / 4), x1 - 4, y + 3);
+    }
+    for (const {i, color} of series) {
+      g.strokeStyle = color; g.lineWidth = 2; g.beginPath();
+      history.forEach((r, j) => { const x = x1 + (j / (history.length - 1)) * (x2 - x1), y = y2 - (r[i] / top) * (y2 - y1); j ? g.lineTo(x, y) : g.moveTo(x, y); });
+      g.stroke();
+    }
+    g.textAlign = 'left'; g.fillText(day(history[0][0]), x1, h - 4);
+    g.textAlign = 'right'; g.fillText(day(history[history.length - 1][0]), x2, h - 4);
+  });
+}

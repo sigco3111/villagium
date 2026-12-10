@@ -1,7 +1,6 @@
-import { CAP, NB_INFO, DAY_SECONDS, Sim, Bld, Resident } from './sim/sim';
-import { NAMES, ROLE_LABEL, t, Lang } from './i18n';
+import { CAP, DAY_SECONDS, Sim, Bld, Resident } from './sim/sim';
+import { NAMES, t, Lang } from './i18n';
 
-export type Hist = { day: number; pop: number; food: number; wood: number; stone: number; mood: number }[];
 const S = {
   ko: { title: '마을 현황', pop: '인구', mood: '평균 기분', day: '일차', res: '자원 추이', jobs: '직업 분포', blds: '건물 현황', status: '상태', calm: '평온', warn: '약탈자 접근', atk: '습격 중', blight: '병충해', dmg: '피해 건물', fest: '축제 중', homeless: '집 없음', hist: '추이는 이 접속 중 기록(새로고침 시 초기화)', free: '빈자리', work: '작업 중', live: '거주', occ: '정원', prog: '건설 진행', done: '완공', users: '관련 주민', stock: '창고 재고', none: '없음', eff: '효과', wellTxt: '식수 공급', towerTxt: '습격 시 방어 거점', tavTxt: '모든 주민 기분 상승', chaTxt: '모든 주민 기분 상승', markTxt: '저장 한도 +50', farmTxt: '식량 생산 (계절·날씨 영향)', smTxt: '도구 생산', stTxt: '자원 보관', hoTxt: '주민 휴식 · 수면', eats: '식량', hp: '체력', home: '집', target: '작업지', since: '마을 생활', mdl: '기분', nobody: '없음', hungry: '배고픔', energy: '기력', disc: '불만', stage: '단계', asleep: '집에서 자는 중', age: '체류' },
   en: { title: 'Village overview', pop: 'Population', mood: 'Avg mood', day: 'Day', res: 'Resources', jobs: 'Jobs', blds: 'Buildings', status: 'Status', calm: 'Calm', warn: 'Raiders approaching', atk: 'Under attack', blight: 'Blight', dmg: 'Damaged', fest: 'Festival', homeless: 'Homeless', hist: 'History is recorded this session (resets on reload)', free: 'free', work: 'Working', live: 'Lives here', occ: 'Capacity', prog: 'Construction', done: 'Complete', users: 'Residents', stock: 'Stock', none: 'none', eff: 'Effect', wellTxt: 'Water supply', towerTxt: 'Defense point during raids', tavTxt: 'Raises everyone\'s mood', chaTxt: 'Raises everyone\'s mood', markTxt: 'Store cap +50', farmTxt: 'Food production (season/weather)', smTxt: 'Tool production', stTxt: 'Stores resources', hoTxt: 'Rest and sleep', eats: 'Food', hp: 'HP', home: 'Home', target: 'Workplace', since: 'In village', mdl: 'Mood', nobody: 'nobody', hungry: 'Hunger', energy: 'Energy', disc: 'Discontent', stage: 'Stage', asleep: 'Sleeping indoors', age: 'Stay' },
@@ -10,11 +9,8 @@ const bar = (label: string, v: number, col = 'var(--brass)') => `<div class="bar
 const name = (lang: Lang, r: Resident) => `<a data-res="${r.id}">${NAMES[lang][r.nameIdx]}</a>`;
 const moodCol = (v: number) => (v > 60 ? '#7ab36a' : v > 35 ? '#c8a050' : '#c8625a');
 
-export function dashHTML(sim: Sim, lang: Lang, hist: Hist) {
-  const d = t(lang), s = S[lang], al = sim.alive.filter((r) => r.visitUntil === undefined && r.role !== 'merchant');
-  const roles: Record<string, number> = {}; al.forEach((r) => { roles[r.role] = (roles[r.role] ?? 0) + 1; });
-  const bk: Record<string, number> = {}; let sites = 0; sim.buildings.forEach((b) => { if (b.progress >= 1) bk[b.kind] = (bk[b.kind] ?? 0) + 1; else sites++; });
-  const mx = Math.max(1, ...Object.values(roles));
+export function dashHTML(sim: Sim, lang: Lang) {
+  const d = t(lang), s = S[lang], al = sim.alive.filter((r) => r.visitUntil === undefined);
   const homeless = al.filter((r) => r.home === 0 && r.role !== 'child').length;
   const stat = sim.raid.stage === 'attack' ? s.atk : sim.raid.stage === 'warn' ? s.warn : s.calm;
   const chips = [`<b class="chip ${sim.raid.stage === 'none' ? '' : 'bad'}">${stat}</b>`, sim.blight > 0 ? `<b class="chip bad">${s.blight}</b>` : '', sim.drought > 0 ? `<b class="chip bad">${lang === 'ko' ? '가뭄' : 'Drought'}</b>` : '', sim.cold > 0 ? `<b class="chip bad">${lang === 'ko' ? '혹한' : 'Cold snap'}</b>` : '', sim.sickCount > 0 ? `<b class="chip bad">${lang === 'ko' ? '역병' : 'Sick'} ${sim.sickCount}</b>` : '', sim.damaged > 0 ? `<b class="chip bad">${s.dmg} ${sim.damaged}</b>` : '', sim.festival > 0 ? `<b class="chip">${s.fest}</b>` : '', homeless ? `<b class="chip">${s.homeless} ${homeless}</b>` : ''].join('');
@@ -30,22 +26,7 @@ export function dashHTML(sim: Sim, lang: Lang, hist: Hist) {
       `<h4>${k ? '위협' : 'Threats'}</h4><div class="chips"><b class="chip ${sim.esc() > 0.5 ? 'bad' : ''}">${k ? '위협 단계' : 'Threat lv'} ${1 + Math.floor(sim.esc() * 2.5)}</b><b class="chip ${sim.fear >= 2 ? 'bad' : ''}">${k ? '공포' : 'Fear'} ${Math.round(sim.fear * 10) / 10}</b><b class="chip">${k ? '다음 습격' : 'Next raid'} ${raidTxt}</b><b class="chip">${up}</b></div>` +
       `<h4>${k ? '경제' : 'Economy'}</h4>` + bar(`${k ? '평판' : 'Rep'} ${Math.round(sim.rep)}`, sim.rep, sim.rep >= 60 ? '#7ab36a' : sim.rep >= 35 ? '#c8a050' : '#c8625a') + `<div class="chips"><b class="chip">${k ? '금화' : 'Coin'} ${Math.round(sim.coin)}</b><b class="chip">${k ? '도구' : 'Tools'} ${Math.round(sim.res.tools)}</b><b class="chip">${k ? '영향력' : 'Influence'} ${Math.round(sim.influence)}</b>${sim.count('market') > 0 ? `<b class="chip">${k ? '시세' : 'Price'} ${k ? '식' : 'F'}${sim.price('food').toFixed(1)} ${k ? '목' : 'W'}${sim.price('wood').toFixed(1)} ${k ? '석' : 'S'}${sim.price('stone').toFixed(1)}</b>` : ''}</div>`;
   })()}
-  <h4>${lang === 'ko' ? '이웃 마을 (6개 마을)' : 'Neighbours (6 villages)'}</h4>${NB_INFO.map((n, i) => bar(`${lang === 'ko' ? n.ko : n.en}`, sim.nb[i], sim.nb[i] >= 55 ? '#7ab36a' : sim.nb[i] >= 20 ? '#c8a050' : '#c8625a')).join('')}
-  <h4>${s.res}</h4><canvas id="dc" width="320" height="120"></canvas><div class="legend"><span style="color:#8fcf6a">■ ${s.pop}</span><span style="color:#e8d27a">■ ${d.res.food}</span><span style="color:#c98f5a">■ ${d.res.wood}</span><span style="color:#9fb4c8">■ ${d.res.stone}</span></div>
-  <h4>${s.jobs} (${Object.keys(roles).length})</h4>${Object.entries(roles).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<div class="bar"><span>${(ROLE_LABEL[lang] as Record<string, string>)[k] ?? k}</span><i><u style="width:${(n / mx) * 100}%"></u></i><em>${n}</em></div>`).join('')}
-  <h4>${s.blds}</h4><div class="chips">${Object.entries(bk).map(([k, n]) => `<b class="chip">${(d.kinds as Record<string, string>)[k]} ${n}</b>`).join('')}${sites ? `<b class="chip">${s.prog} ${sites}</b>` : ''}</div>
-  <div class="hint">${s.hist}</div>`;
-}
-
-export function drawChart(cv: HTMLCanvasElement, hist: Hist) {
-  const g = cv.getContext('2d'); if (!g) return; const W = cv.width, H = cv.height; g.clearRect(0, 0, W, H);
-  g.strokeStyle = 'rgba(255,255,255,.1)'; g.lineWidth = 1; for (let i = 1; i < 4; i++) { g.beginPath(); g.moveTo(0, (H * i) / 4); g.lineTo(W, (H * i) / 4); g.stroke(); }
-  if (hist.length < 2) return;
-  const series: [keyof Hist[number], string][] = [['pop', '#8fcf6a'], ['food', '#e8d27a'], ['wood', '#c98f5a'], ['stone', '#9fb4c8']];
-  for (const [k, col] of series) {
-    const mxv = Math.max(10, ...hist.map((h) => h[k] as number)); g.strokeStyle = col; g.lineWidth = 2; g.beginPath();
-    hist.forEach((h, i) => { const x = (i / (hist.length - 1)) * (W - 4) + 2, y = H - 4 - ((h[k] as number) / mxv) * (H - 10); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
-  }
+  <div class="hint">${lang === 'ko' ? '위 탭에서 항목별 수치와 최근 360일 추이를 확인할 수 있습니다.' : 'Use the tabs for detailed metrics and up to 360 days of trends.'}</div>`;
 }
 
 export function buildingHTML(sim: Sim, b: Bld, lang: Lang) {
@@ -64,10 +45,17 @@ export function buildingHTML(sim: Sim, b: Bld, lang: Lang) {
 
 export function residentExtra(sim: Sim, r: Resident, lang: Lang) {
   const s = S[lang], hb = sim.bld(r.home), tb = sim.bld(r.target), d = t(lang);
-  const days = Math.max(1, sim.gameDay - (r.since ?? 1) + 1);
+  const days = Math.max(1, sim.gameDay - (r.since ?? 1) + 1), ko = lang === 'ko';
+  const parents = r.parents?.map((id) => sim.residents[id]).filter(Boolean) ?? [];
+  const kids = sim.residents.filter((o) => o.parents?.includes(r.id));
+  const housemates = hb ? sim.alive.filter((o) => o.id !== r.id && o.home === r.home) : [];
+  const refs = (rs: Resident[]) => rs.map((o) => o.gone ? NAMES[lang][o.nameIdx] : name(lang, o)).join(', ');
+  const family = (lbl: string, rs: Resident[]) => rs.length ? `<div class="why">${lbl}: ${refs(rs)}</div>` : '';
+  const rec = sim.chron.filter((c) => c.rid === r.id && c.k !== 'baby').slice(-5).reverse();
+  const history = rec.length ? `<div class="why">${ko ? '최근 기록' : 'Recent history'}<ul>${rec.map((c) => `<li>${c.d}${ko ? '일' : 'd'} · ${(d.chron as Record<string, string>)[c.k]?.replace('{n}', NAMES[lang][r.nameIdx]).replace('{b}', String(c.b ?? '')) ?? c.k}</li>`).join('')}</ul></div>` : '';
   return `<div class="why">${s.home}: ${hb ? `<a data-bld="${hb.id}">${d.kinds.house} #${hb.id}</a>${r.act === 'sleep' && r.arrived ? ' · ' + s.asleep : ''}` : s.homeless}</div>` +
     (tb && r.act !== 'wander' ? `<div class="why">${s.target}: <a data-bld="${tb.id}">${d.kinds[tb.kind]} #${tb.id}</a></div>` : '') +
-    (r.hp !== undefined ? bar(s.hp, r.hp, '#c8625a') : '') + `<div class="sub">${s.age}: ${days}${lang === 'ko' ? '일' : 'd'}</div>` + storyExtra(sim, r, lang);
+    (r.hp !== undefined ? bar(s.hp, r.hp, '#c8625a') : '') + `<div class="sub">${s.age}: ${days}${lang === 'ko' ? '일' : 'd'}</div>` + storyExtra(sim, r, lang) + family(ko ? '부모' : 'Parents', parents) + family(ko ? '자녀' : 'Children', kids) + family(ko ? '동거인' : 'Housemates', housemates) + (r.parents ? `<div class="why">${r.since ?? 1}${ko ? '일에 태어남' : 'd: born here'}</div>` : '') + history;
 }
 const WISH = { ko: ['내 집을 갖고 싶다', '마음 맞는 벗을 사귀고 싶다', '곳간이 가득 찬 걸 보고 싶다', '평화로운 20일을 보내고 싶다', '축제를 즐기고 싶다'], en: ['Wants a home of their own', 'Wants a true friend', 'Wants to see a full storehouse', 'Wants 20 peaceful days', 'Wants to enjoy a festival'] };
 function storyExtra(sim: Sim, r: Resident, lang: Lang) {

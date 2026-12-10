@@ -88,3 +88,9 @@ Mercenaries: 200 coin, during a raid, hit raiders x1.5 for that raid; delegate h
 
 ## R3-4 chronicle book, raid warning vignette
 - Chronicle panel: export link downloads a .txt (title, day, pop, rep, coin, jobs, neighbour goodwill, then all chronicle lines). Raid warning/attack: pulsing red vignette on screen edges (body[data-raid]). Neighbour bar labels shortened. No sim change.
+
+### 12/10 R4 · 마을 현황판
+- 개요/인구/자원/건물/위협/외교/경제/목표/통계 9개 탭. 저장형 일별 그래프는 최근 360일, 누적 수치는 기록 시작일부터. 이전 저장은 기존 진행을 유지하며 대시보드 수치는 패치 후 새로 수집.
+- 인구와 수요/건강, 재고 변화 및 감소 추세 기준 고갈 추정, 건설 상태, 습격 규모·피해, 이웃 5곳 우호도, 실제 금화 수입·지출, 목표 이력, 주민 관계·기록. 이주민과 출생/떠남/사망, 알 수 없는 과거 정보는 구분.
+- 토글과 탭, 한국어 기본/EN, Chrome 1200px 및 390px, 주민 상세 열기, 연대기 클릭(카메라 추적 모드), 실제 TXT 다운로드를 로컬 빌드에서 확인. 실제 폰 Safari/터치 및 라이브 QA 별도.
+- 시뮬레이션 균형 상수 변경 없음: 무개입 시드 1~12 전부 17~38일에 종료, 위임 시드 1~2 모두 300일 생존(76/88명).

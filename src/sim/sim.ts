@@ -36,7 +36,7 @@ export type Resident = {
   id: number; nameIdx: number; role: Role; x: number; z: number; px: number; pz: number; tx: number; tz: number; heading: number;
   wx?: number; wz?: number;
   speed: number; moving: number; hunger: number; energy: number; mood: number; discontent: number;
-  sick?: number; imm?: number; act: Act; why: Why; since?: number; gone?: boolean; visitUntil?: number; node?: number; hp?: number; target: number; left: number; arrived: boolean; home: number;
+  sick?: number; imm?: number; act: Act; why: Why; since?: number; gone?: boolean; visitUntil?: number; node?: number; hp?: number; parents?: [number, number]; target: number; left: number; arrived: boolean; home: number;
 };
 export type Focus = 'balanced' | 'food' | 'wood' | 'stone';
 export type Mix3 = { a: number; b: number; c: number };
@@ -64,8 +64,11 @@ export const TIER_POP = [0, 8, 14, 20, 32, 48];
 export type ENode = { kind: 'tree' | 'rock' | 'bush'; x: number; z: number; v: number; ex: boolean; take: number; f: number; by: number; t: TNode };
 export const ROCK_MAX = 18, BUSH_MAX = 4, TREE_WOOD = 8;
 export type Grave = { n: number; d: number; x: number; z: number };
-export type SaveData = { over?: boolean; bonds?: number[]; graves?: Grave[]; wdone?: number[]; chron?: Chron[]; cf?: string[]; game?: number; herd?: number; coin?: number; rep?: number; nb?: number[]; nbAid?: number; nbDay?: number; nbPleaAt?: number; qTavern?: number; quest?: { k: string; end: number; goal: number } | null; qNext?: number; qN?: number; drill?: number; fort?: number; hunted?: number; nextPlague?: number; nextAid?: number; nextDis?: number; eco?: number[]; ecoX?: number[]; v: 2; tierMax?: number; nextVisit?: number; seed: number; simTime: number; name: string; res: Res; residents: Resident[]; buildings: Bld[]; nextB: number; influence?: number; policy?: Policy; cd?: { a6: number; a8: number }; marks?: Mark[]; auto?: Auto; festival?: number; raidNext?: number; damaged?: number; fear?: number; traffic?: number[]; works?: number; nextWork?: number; nextFeast?: number };
-export type Chron = { d: number; k: string; a?: number; b?: number };
+export type SaveData = { over?: boolean; bonds?: number[]; graves?: Grave[]; wdone?: number[]; chron?: Chron[]; cf?: string[]; game?: number; herd?: number; coin?: number; rep?: number; st?: DashboardStats; hs?: number[][]; pd?: number; nb?: number[]; nbAid?: number; nbDay?: number; nbPleaAt?: number; qTavern?: number; quest?: { k: string; end: number; goal: number } | null; qNext?: number; qN?: number; drill?: number; fort?: number; hunted?: number; nextPlague?: number; nextAid?: number; nextDis?: number; eco?: number[]; ecoX?: number[]; v: 2; tierMax?: number; nextVisit?: number; seed: number; simTime: number; name: string; res: Res; residents: Resident[]; buildings: Bld[]; nextB: number; influence?: number; policy?: Policy; cd?: { a6: number; a8: number }; marks?: Mark[]; auto?: Auto; festival?: number; raidNext?: number; damaged?: number; fear?: number; traffic?: number[]; works?: number; nextWork?: number; nextFeast?: number };
+export type Chron = { d: number; k: string; a?: number; b?: number; rid?: number };
+export const COIN_KEYS = ['merchant', 'brew', 'weave', 'ally', 'sales', 'buy', 'gift', 'merc', 'feast'] as const;
+type CoinKey = typeof COIN_KEYS[number];
+type DashboardStats = Sim['stats'];
 export type SimEvent = { t: number; key: string; kind?: BuildingKind };
 
 export const CAP: Record<BuildingKind, number> = { house: 2, farm: 3, store: 2, smithy: 2, well: 4, tower: 1, tavern: 0, market: 0, chapel: 0 };
@@ -92,23 +95,32 @@ export class Sim {
   raid: Raid = { stage: 'none', t: 0, raiders: [], size: 0 }; nextRaid = TUNE.raidFirst * DAY_SECONDS; damaged = 0; fear = 0; repT = 0; nextRid = 1; nextMigrant = 1 * DAY_SECONDS; cd = { a6: -99, a8: -99 }; festival = 0; works = 0; nextWork = 0; nextFeast = 0; blight = 0; nextCrisis = 4 * DAY_SECONDS; tierMax = 0; nextVisit = 4 * DAY_SECONDS;
   /** raids ramp up the longer the story runs (saturating), so a village that holds on is pressed harder */
   esc() { return Math.min(TUNE.escMax, Math.max(0, this.gameDay - TUNE.escDay) * TUNE.escRate) * Math.max(0.35, 1 - 0.12 * (this.drill + this.fort)); }
+  stats = { from: 1, coin: {} as Partial<Record<CoinKey, number>>, paidMercs: 0, ev: {} as Record<string, number>, born: 0, died: 0, left: 0, peakPop: 0, peakCoin: 0, peakFear: 0, raids: [] as { d: number; k: string; n: number; w: number; x: number; hit: number; food: number; wood: number }[], dis: [] as { d: number; k: string }[], quests: [] as { d: number; k: string; ok: number; goal: number }[], built: 0 };
+  /** per-day history rows: day, pop, food, wood, stone, tools, coin, rep, mood, nb0..nb4, born, died, herd, game */
+  hist: number[][] = [];
+  private raidImpact = { hit: 0, food: 0, wood: 0 };
+  private coinChange(key: CoinKey, amount: number) {
+    this.coin += amount;
+    this.stats.coin[key] = (this.stats.coin[key] ?? 0) + amount;
+    this.stats.peakCoin = Math.max(this.stats.peakCoin, Math.round(this.coin));
+  }
   nb: number[] = NB_INFO.map((n) => n.start); nbAid = 0; nbDay = 0; nbPleaAt = 0;
   /** I9: neighbour villages. Gifts of coin raise goodwill; friendly neighbours send help against raids, goodwill fades over time. */
   gift(i: number, auto = false): boolean {
     if (this.coin < GIFT_COST || i < 0 || i >= NB_INFO.length) return false;
-    this.coin -= GIFT_COST; this.nb[i] = Math.min(100, this.nb[i] + 18); this.rep = Math.min(100, this.rep + 1.5); this.log('gift'); this.story('gift' + i, undefined, Math.round(this.nb[i])); void auto; return true;
+    this.coinChange('gift', -GIFT_COST); this.nb[i] = Math.min(100, this.nb[i] + 18); this.rep = Math.min(100, this.rep + 1.5); this.log('gift'); this.story('gift' + i, undefined, Math.round(this.nb[i])); void auto; return true;
   }
   /** neighbour perks and a diplomatic event every ~9 days (no rng) */
   private neighbours(n: (k: Role) => number) {
     const nb = this.nb, R = this.res; void n;
-    if (nb[0] >= 40) { this.coin += 1; R.food += 0.5; }
+    if (nb[0] >= 40) { this.coinChange('ally', 1); R.food += 0.5; }
     if (nb[1] >= 40) R.food += 1.2;
     if (nb[4] >= 40) { const sk = this.alive.find((r) => r.sick); if (sk) { const v = (sk.sick ?? 0) - 1; if (v <= 0) { sk.sick = undefined; sk.imm = this.gameDay + 50; } else sk.sick = v; } for (const r of this.alive) r.mood = Math.min(100, r.mood + 0.3); }
     if (this.gameDay < this.nbDay) return; this.nbDay = this.gameDay + 9;
     const k = Math.floor(this.gameDay / 9) % 5;
     if (k === 3) { if (nb[3] < 20) { R.food = Math.max(0, R.food - 30); this.fear += 0.4; this.log('raidHit'); this.story('nbRaid3'); } else { this.story('nbQuiet3'); } return; }
     if (k === 1 && R.food < 30 && nb[1] >= 55 && this.gameDay >= this.nbPleaAt) { this.nbPleaAt = this.gameDay + 15; R.food += 60; this.story('nbHelp1'); return; }
-    if (k === 0 && nb[0] >= 30) { if (R.wood > 90) { R.wood -= 40; this.coin += 60; this.story('nbTrade0'); } else if (R.stone > 70) { R.stone -= 30; this.coin += 40; this.story('nbTrade0'); } return; }
+    if (k === 0 && nb[0] >= 30) { if (R.wood > 90) { R.wood -= 40; this.coinChange('ally', 60); this.story('nbTrade0'); } else if (R.stone > 70) { R.stone -= 30; this.coinChange('ally', 40); this.story('nbTrade0'); } return; }
     if (nb[k] >= 30 && R.food > 120) { R.food -= 40; nb[k] = Math.min(100, nb[k] + 12); this.rep = Math.min(100, this.rep + 1); this.story('nbPlea' + k); return; }
     if (nb[k] >= 30) { nb[k] = Math.max(0, nb[k] - 6); this.story('nbPleaNo' + k); }
   }
@@ -198,11 +210,11 @@ export class Sim {
   /** with a market the village sells stockpiles near the cap for coin and buys food or wood when low. Selling is worth 60%, buying costs 120% of the price. */
   stepTrade() {
     if (this.count('market') < 1) return;
-    this.coin += 0.8 * this.alive.filter((r) => r.role === 'merchant' && r.visitUntil === undefined).length;
+    this.coinChange('merchant', 0.8 * this.alive.filter((r) => r.role === 'merchant' && r.visitUntil === undefined).length);
     const cap = this.cap();
-    for (const k of ['food', 'wood', 'stone'] as const) { if (this.res[k] > 0.85 * cap) { const n = this.res[k] - 0.7 * cap; this.res[k] -= n; this.coin += n * this.price(k) * 0.6 * (0.8 + this.rep / 250); } }
-    if (this.coin >= 300 && this.festival <= 0 && this.time >= this.nextFeast) { this.coin -= 300; this.festival = 40; this.nextFeast = this.time + 12 * DAY_SECONDS; this.rep = Math.min(100, this.rep + 3); this.log('feast'); }
-    for (const k of ['food', 'wood'] as const) { const low = k === 'food' ? 20 : 15; if (this.res[k] < low && this.coin >= 8) { const n = Math.min(40, this.coin / (this.price(k) * (1.2 + (50 - this.rep) / 500))); this.res[k] += n; this.coin -= n * this.price(k) * (1.2 + (50 - this.rep) / 500); } }
+    for (const k of ['food', 'wood', 'stone'] as const) { if (this.res[k] > 0.85 * cap) { const n = this.res[k] - 0.7 * cap; this.res[k] -= n; this.coinChange('sales', n * this.price(k) * 0.6 * (0.8 + this.rep / 250)); } }
+    if (this.coin >= 300 && this.festival <= 0 && this.time >= this.nextFeast) { this.coinChange('feast', -300); this.festival = 40; this.nextFeast = this.time + 12 * DAY_SECONDS; this.rep = Math.min(100, this.rep + 3); this.log('feast'); }
+    for (const k of ['food', 'wood'] as const) { const low = k === 'food' ? 20 : 15; if (this.res[k] < low && this.coin >= 8) { const n = Math.min(40, this.coin / (this.price(k) * (1.2 + (50 - this.rep) / 500))); this.res[k] += n; this.coinChange('buy', -(n * this.price(k) * (1.2 + (50 - this.rep) / 500))); } }
   }
   /** reputation 0-100: what travellers say of the village. Good moods and wins lift it; hunger, sickness and raid deaths sink it. It sways trade prices. */
   stepRep() {
@@ -226,16 +238,16 @@ export class Sim {
     const al = this.alive.filter((r) => r.visitUntil === undefined);
     for (const r of al) {
       const age = this.gameDay - (r.since ?? 1);
-      if (r.role === 'child' && age >= (this.alive.some((o) => o.role === 'teacher') ? 32 : 40)) { r.role = 'villager'; this.story('grown', r.nameIdx); }
-      else if (r.role !== 'child' && r.role !== 'elder' && r.role !== 'merchant' && age >= 260) { r.role = 'elder'; this.release(r); this.story('elderNow', r.nameIdx); }
-      else if (r.role === 'elder' && age >= 300 && this.rng.next() < 0.004 && al.length > 12) { r.gone = true; this.release(r); this.log('died'); this.story('oldAge', r.nameIdx); this.bury(r); this.assignHomes(); }
+      if (r.role === 'child' && age >= (this.alive.some((o) => o.role === 'teacher') ? 32 : 40)) { r.role = 'villager'; this.story('grown', r.nameIdx, undefined, undefined, r.id); }
+      else if (r.role !== 'child' && r.role !== 'elder' && r.role !== 'merchant' && age >= 260) { r.role = 'elder'; this.release(r); this.story('elderNow', r.nameIdx, undefined, undefined, r.id); }
+      else if (r.role === 'elder' && age >= 300 && this.rng.next() < 0.004 && al.length > 12) { r.gone = true; this.release(r); this.log('died'); this.story('oldAge', r.nameIdx, undefined, undefined, r.id); this.bury(r); this.assignHomes(); }
     }
     if (al.length >= this.popCap * 0.85 || this.res.food < 60 || this.raid.stage !== 'none' || this.rng.next() >= 0.06) return;
     const ad = al.filter((r) => r.home > 0 && r.role !== 'child' && r.role !== 'elder');
     for (const a of ad) { const b = ad.find((o) => o.id !== a.id && o.home === a.home && this.bond(o.id, a.id) >= 50); if (b) {
       const h = this.bld(a.home); if (!h) continue;
-      this.residents.push({ id: this.residents.length, nameIdx: this.rng.int(0, 29), role: 'child', x: h.x, z: h.z, px: h.x, pz: h.z, tx: h.x, tz: h.z, heading: 0, speed: 1.6, moving: 0, hunger: 20, energy: 90, mood: 75, discontent: 0, act: 'wander', why: 'nothing', target: 0, left: 0, arrived: true, home: a.home, since: this.gameDay });
-      this.story('baby', a.nameIdx, b.nameIdx); this.log('migrant'); this.assignHomes(); return; } }
+      this.residents.push({ id: this.residents.length, nameIdx: this.rng.int(0, 29), role: 'child', x: h.x, z: h.z, px: h.x, pz: h.z, tx: h.x, tz: h.z, heading: 0, speed: 1.6, moving: 0, hunger: 20, energy: 90, mood: 75, discontent: 0, act: 'wander', why: 'nothing', target: 0, left: 0, arrived: true, home: a.home, since: this.gameDay, parents: [a.id, b.id] });
+      this.story('baby', a.nameIdx, b.nameIdx, undefined, a.id); this.log('migrant'); this.assignHomes(); return; } }
   }
   get sickCount() { return this.alive.filter((r) => r.sick).length; }
   /** once a day: the sick spread it to housemates and people nearby, then mend or die. Chapels (care) lower the odds. */
@@ -247,7 +259,7 @@ export class Sim {
       for (let i = 0; i < 3 && near.length; i++) { const o = near.splice(Math.floor(this.rng.next() * near.length), 1)[0]; if (this.rng.next() < 0.17 * care * (this.cold > 0 ? 1.3 : 1)) { o.sick = 4 + Math.floor(this.rng.next() * 4); } }
       r.mood = Math.max(0, r.mood - 3);
       const frail = r.role === 'elder' ? 0.07 : r.role === 'child' ? 0.04 : 0.01;
-      if (this.rng.next() < frail * care * ((r.hp ?? 100) < 50 ? 2 : 1) && this.alive.length > 8) { r.gone = true; this.release(r); this.log('died'); this.story('died', r.nameIdx); this.bury(r); this.plagueDeaths++; this.assignHomes(); continue; }
+      if (this.rng.next() < frail * care * ((r.hp ?? 100) < 50 ? 2 : 1) && this.alive.length > 8) { r.gone = true; this.release(r); this.log('died'); this.story('died', r.nameIdx, undefined, undefined, r.id); this.bury(r); this.plagueDeaths++; this.assignHomes(); continue; }
       r.sick = (r.sick ?? 1) - 1; if (r.sick <= 0) { r.sick = undefined; r.imm = this.gameDay + 50; }
     }
     if (!this.alive.some((r) => r.sick)) this.story('plagueEnd', undefined, this.plagueDeaths);
@@ -311,7 +323,7 @@ export class Sim {
   /** hire sellswords with coin: for the current raid, guards and townsfolk hit raiders 50% harder */
   hireMercs(): boolean {
     if (this.merc > 0 || this.coin < MERC_COST || this.raid.stage === 'none') return false;
-    this.coin -= MERC_COST; this.merc = 1; this.log('merc'); this.story('merc'); return true;
+    this.coinChange('merc', -MERC_COST); this.stats.paidMercs++; this.merc = 1; this.log('merc'); this.story('merc'); return true;
   }
   relief(): boolean {
     if (this.influence < A6_COST || this.cooldownLeft('a6') > 0 || this.res.food < 20) return false;
@@ -354,7 +366,7 @@ export class Sim {
     if (R.stage === 'none') {
       if (this.time >= this.nextRaid && this.alive.length < TUNE.minRaid) this.nextRaid = this.time + DAY_SECONDS; // a tiny hamlet is not worth raiding yet
       else if (this.time >= this.nextRaid) {
-        if (this.time >= this.nbAid && (this.nb[2] >= 55 || this.nb.filter((v) => v >= 60).length >= 3)) { this.nbAid = this.time + 12 * DAY_SECONDS; this.merc = 1; this.story('allyAid'); this.log('merc'); } R.stage = 'warn'; R.t = [30, 55, 85][this.policy.alert] + 10 * this.alive.filter((r) => r.role === 'scout').length; R.size = Math.max(1, Math.min(3 + Math.floor(this.gameDay / 4), 1 + Math.floor(this.alive.length / 3), 7 + Math.min(7, Math.floor(this.gameDay / 20)) + Math.floor(this.alive.length / 12))); if (this.gameDay >= 25 && this.rng.range(0, 1) < 0.2) R.size = Math.ceil(R.size * 1.5); R.size = Math.min(Math.ceil(R.size * TUNE.sizeMul * (1 + this.esc()) * (this.nb[3] < 20 ? 1.25 : 1)), TUNE.sizeCap); { const h = (this.gameDay * 7 + this.seed * 3) % 10; R.kind = this.gameDay >= 15 && h < 3 ? 'thief' : this.gameDay >= 40 && h < 5 ? 'arson' : 'raid'; if (R.kind === 'thief') R.size = Math.max(2, Math.ceil(R.size * 0.6)); } this.raidDeaths = 0; // trials grow with the village; one raid in five is a big one this.log('raidWarn'); this.story('raidFirst', undefined, R.size, 'raidFirst');
+        if (this.time >= this.nbAid && (this.nb[2] >= 55 || this.nb.filter((v) => v >= 60).length >= 3)) { this.nbAid = this.time + 12 * DAY_SECONDS; this.merc = 1; this.story('allyAid'); this.log('merc'); } R.stage = 'warn'; R.t = [30, 55, 85][this.policy.alert] + 10 * this.alive.filter((r) => r.role === 'scout').length; R.size = Math.max(1, Math.min(3 + Math.floor(this.gameDay / 4), 1 + Math.floor(this.alive.length / 3), 7 + Math.min(7, Math.floor(this.gameDay / 20)) + Math.floor(this.alive.length / 12))); if (this.gameDay >= 25 && this.rng.range(0, 1) < 0.2) R.size = Math.ceil(R.size * 1.5); R.size = Math.min(Math.ceil(R.size * TUNE.sizeMul * (1 + this.esc()) * (this.nb[3] < 20 ? 1.25 : 1)), TUNE.sizeCap); { const h = (this.gameDay * 7 + this.seed * 3) % 10; R.kind = this.gameDay >= 15 && h < 3 ? 'thief' : this.gameDay >= 40 && h < 5 ? 'arson' : 'raid'; if (R.kind === 'thief') R.size = Math.max(2, Math.ceil(R.size * 0.6)); } this.raidDeaths = 0; this.raidImpact = { hit: 0, food: 0, wood: 0 }; this.log('raidWarn'); this.story('raidFirst', undefined, R.size, 'raidFirst');
         for (const r of this.alive) r.left = 0;
       }
       return;
@@ -384,10 +396,11 @@ export class Sim {
         anyIn = true;
         const dx = rd.tx - rd.x, dz = rd.tz - rd.z, d = Math.hypot(dx, dz);
         if (d < 2.2 && rd.dw === undefined) {
-          const b = this.bld(rd.target);
+          const b = this.bld(rd.target), before = { food: this.res.food, wood: this.res.wood };
           if (b && R.kind === 'thief') { this.res.food *= 0.65; this.log('raidThief', b.kind); }
           else if (b && R.kind === 'arson') { this.damaged++; this.res.wood *= 0.9; if (!this.buildings.some((w) => w.kind === 'well' && w.progress >= 1 && Math.hypot(w.x - b.x, w.z - b.z) < 9)) { this.damaged++; this.res.wood *= 0.96; } this.log('raidArson', b.kind); }
           else if (b) { this.res.food *= 0.8; this.res.wood *= 0.85; this.damaged++; this.log('raidHit', b.kind); }
+          if (b) { this.raidImpact.hit++; this.raidImpact.food += before.food - this.res.food; this.raidImpact.wood += before.wood - this.res.wood; }
           rd.dw = R.kind === 'thief' ? 4 : 7; rd.moving = 0;
         } else if (rd.dw !== undefined) {
           rd.dw -= TICK;
@@ -405,7 +418,7 @@ export class Sim {
           const dmg = (r.role === 'guard' ? 11 : this.combatant(r) ? 5 : 0) * (this.trait(r) === 4 ? 1.3 : 1);
           rd.hp -= dmg * (1 + this.policy.alert * 0.15) * (1 + 0.4 * this.drill) * (this.merc > 0 ? 1.5 : 1) * (this.smithN > 0 ? 1.1 : 1) * TICK;
           if (rd.state === 'in' || dmg > 0) { r.hp -= 5 * TUNE.dmgMul * Math.max(0.3, 1 - 0.25 * this.drill) * Math.max(0.3, 1 - 0.2 * this.fort) * TICK; if (r.hp <= 0 && this.raidDeaths >= this.raidDeathCap()) r.hp = 6; // damage cap: early raids claim at most two lives, later ones more
-          if (r.hp <= 0) { this.raidDeaths++; this.rep = Math.max(0, this.rep - 3); r.gone = true; this.release(r); this.log('died'); this.story('died', r.nameIdx); this.bury(r); this.fear += 1; this.assignHomes(); } }
+          if (r.hp <= 0) { this.raidDeaths++; this.rep = Math.max(0, this.rep - 3); r.gone = true; this.release(r); this.log('died'); this.story('died', r.nameIdx, undefined, undefined, r.id); this.bury(r); this.fear += 1; this.assignHomes(); } }
         }
       }
     }
@@ -426,7 +439,7 @@ export class Sim {
       R.stage = 'none'; R.raiders = []; this.policy.evac = false; this.merc = 0;
       this.nextRaid = this.time + (this.gameDay >= 30 ? this.rng.range(5, 8) : this.rng.range(6, 9)) * TUNE.gapMul / (1 + 0.6 * this.esc()) * DAY_SECONDS;
       if (lost) { this.fear += 2; for (const r of this.alive) r.discontent = Math.min(99, r.discontent + 12 * Math.min(this.fear, 5) / 2); this.log('raidLoss'); this.story('raidLoss', undefined, nRaid); }
-      else { for (const r of this.alive) r.mood = Math.min(100, r.mood + 12); this.log('raidWin'); this.rep = Math.min(100, this.rep + 4); this.story('raidWin', undefined, nRaid); const hurt = this.alive.filter((r) => r.hp !== undefined && r.hp < 100 && this.combatant(r)).sort((a, b) => (a.hp ?? 100) - (b.hp ?? 100))[0]; if (hurt) this.story('hero', hurt.nameIdx); }
+      else { for (const r of this.alive) r.mood = Math.min(100, r.mood + 12); this.log('raidWin'); this.rep = Math.min(100, this.rep + 4); this.story('raidWin', undefined, nRaid); const hurt = this.alive.filter((r) => r.hp !== undefined && r.hp < 100 && this.combatant(r)).sort((a, b) => (a.hp ?? 100) - (b.hp ?? 100))[0]; if (hurt) this.story('hero', hurt.nameIdx, undefined, undefined, hurt.id); }
       for (const r of this.alive) r.left = 0;
     }
   }
@@ -469,7 +482,7 @@ export class Sim {
     const role = roles[this.rng.int(0, roles.length - 1)]; const a = this.rng.range(0, 6.28), rad = VILLAGE_R + 6;
     const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
     this.residents.push({ id: this.residents.length, nameIdx: this.rng.int(0, 29), role, x, z, px: x, pz: z, tx: x, tz: z, heading: 0, speed: 1.3, moving: 0, hunger: 30, energy: 80, mood: 65, discontent: 0, act: 'wander', why: 'nothing', target: 0, left: 0, arrived: true, home: 0 });
-    this.residents[this.residents.length - 1].since = this.gameDay; this.story('arrive', this.residents[this.residents.length - 1].nameIdx, undefined, 'arrive'); this.assignHomes(); this.log('migrant');
+    this.residents[this.residents.length - 1].since = this.gameDay; this.story('arrive', this.residents[this.residents.length - 1].nameIdx, undefined, 'arrive', this.residents.length - 1); this.assignHomes(); this.log('migrant');
   }
   /** trade / visitor event: a traveller stays for about a day, then leaves */
   private visit() {
@@ -532,20 +545,24 @@ export class Sim {
       else if (w === 2) ok = this.res.food >= 300;
       else if (w === 3) ok = this.gameDay >= 20 && this.raidDeaths === 0 && this.damaged === 0;
       else ok = this.festival > 0;
-      if (ok) { this.wdone.add(key + w); r.mood = Math.min(100, r.mood + 15); this.story('wish' + w, r.nameIdx); }
+      if (ok) { this.wdone.add(key + w); r.mood = Math.min(100, r.mood + 15); this.story('wish' + w, r.nameIdx, undefined, undefined, r.id); }
     }
     if (al.length) {
       const r = al[this.rng.int(0, al.length - 1)], roll = this.rng.next();
       const season = this.season;
       const k = r.discontent > 50 ? 'diary_sad' : this.blight > 0 ? 'diary_blight' : this.fear > 2 ? 'diary_fear' : r.home === 0 ? 'diary_nohome' : roll < 0.5 ? 'diary_season' : 'diary_calm';
-      if (roll < 0.45) this.chron.push({ d: this.gameDay, k, a: r.nameIdx, b: season }), this.chron.length > 150 && this.chron.shift();
+      if (roll < 0.45) this.chron.push({ d: this.gameDay, k, a: r.nameIdx, b: season, rid: r.id }), this.chron.length > 150 && this.chron.shift();
     }
   }
-  private story(k: string, a?: number, b?: number, once?: string) {
+  private story(k: string, a?: number, b?: number, once?: string, rid?: number) {
     if (once) { if (this.cflags.has(once)) return; this.cflags.add(once); }
-    this.chron.push({ d: this.gameDay, k, a, b }); if (this.chron.length > 150) this.chron.shift();
+    { const st = this.stats, d = this.gameDay; if (k === 'baby') st.born++; else if (k === 'died' || k === 'oldAge') st.died++; else if (k === 'left') st.left++;
+      else if (k === 'raidWin' || k === 'raidLoss') { st.raids.push({ d, k: this.raid.kind ?? 'raid', n: b ?? 0, w: k === 'raidWin' ? 1 : 0, x: this.raidDeaths, ...this.raidImpact }); if (st.raids.length > 60) st.raids.shift(); }
+
+      else if (k.startsWith('q_') && (k.endsWith('Ok') || k.endsWith('No'))) { st.quests.push({ d, k: k.slice(2, -2), ok: k.endsWith('Ok') ? 1 : 0, goal: b ?? 0 }); if (st.quests.length > 60) st.quests.shift(); } }
+    this.chron.push({ d: this.gameDay, k, a, b, rid }); if (this.chron.length > 150) this.chron.shift();
   }
-  private log(key: string, kind?: BuildingKind) { this.events.push({ t: this.time, key, kind }); if (this.events.length > 30) this.events.shift(); }
+  private log(key: string, kind?: BuildingKind) { if (key === 'built') this.stats.built++; this.stats.peakFear = Math.max(this.stats.peakFear, Math.round(this.fear * 10) / 10); this.stats.ev[key] = (this.stats.ev[key] ?? 0) + 1; if (['fire', 'drought', 'cold', 'plague', 'blight'].includes(key)) { this.stats.dis.push({ d: this.gameDay, k: key }); if (this.stats.dis.length > 60) this.stats.dis.shift(); } this.events.push({ t: this.time, key, kind }); if (this.events.length > 30) this.events.shift(); }
 
   advance(dt: number, speed: number): number {
     if (speed <= 0) return this.acc / TICK;
@@ -562,7 +579,7 @@ export class Sim {
     const c = (k: BuildingKind) => this.count(k);
     const want: [Role, number][] = [['hunter', pop >= 20 ? 2 : pop >= 8 ? 1 : 0], ['woodcutter', pop >= 25 ? 2 : pop >= 10 ? 1 : 0], ['miner', pop >= 25 ? 2 : pop >= 10 ? 1 : 0], ['fisher', pop >= 12 ? 1 : 0], ['herder', c('farm') >= 2 ? 1 : 0], ['smith', Math.min(2, c('smithy'))], ['priest', Math.min(1, c('chapel'))], ['healer', c('well') >= 1 && pop >= 14 ? 1 : 0], ['brewer', Math.min(1, c('tavern'))], ['bard', c('tavern') >= 1 && pop >= 18 ? 1 : 0], ['weaver', Math.min(1, c('market'))], ['scout', Math.min(2, c('tower'))], ['teacher', c('house') >= 8 ? 1 : 0]];
     const pool = this.alive.filter((r) => r.role === 'villager' && r.visitUntil === undefined);
-    for (const [k, n] of want) { const cur = this.alive.filter((r) => r.role === k).length; if (cur < n && pool.length > 3) { const r = pool.shift()!; r.role = k; this.release(r); this.story('spec_' + k, r.nameIdx); } else if (cur > n) { const r = this.alive.find((o) => o.role === k); if (r) r.role = 'villager'; } }
+    for (const [k, n] of want) { const cur = this.alive.filter((r) => r.role === k).length; if (cur < n && pool.length > 3) { const r = pool.shift()!; r.role = k; this.release(r); this.story('spec_' + k, r.nameIdx, undefined, undefined, r.id); } else if (cur > n) { const r = this.alive.find((o) => o.role === k); if (r) r.role = 'villager'; } }
   }
   private specEffects() {
     const n = (k: Role) => this.alive.filter((r) => r.role === k && r.visitUntil === undefined).length;
@@ -572,7 +589,7 @@ export class Sim {
     if (this.policy.delegate && this.coin >= MERC_COST + GIFT_COST + 80) { let bi = 0; for (let i = 1; i < this.nb.length; i++) if (this.nb[i] < this.nb[bi]) bi = i; this.gift(bi, true); }
     if (n('bard') && n('brewer') && this.gameDay >= this.qTavern) { this.qTavern = this.gameDay + 10; for (const r of this.alive) r.mood = Math.min(100, r.mood + 8); this.story('tavernNight', undefined, undefined); this.log('festival'); }
     R.food += 0.6 * n('hunter') + 0.6 * n('fisher') + 0.4 * n('herder'); R.wood += 0.8 * n('woodcutter'); R.stone += 0.6 * n('miner'); R.tools += 0.4 * n('smith');
-    this.coin += 0.5 * n('brewer') + 0.6 * n('weaver');
+    { const brew = 0.5 * n('brewer'), weave = 0.6 * n('weaver'); this.coin += brew + weave; this.stats.coin.brew = (this.stats.coin.brew ?? 0) + brew; this.stats.coin.weave = (this.stats.coin.weave ?? 0) + weave; this.stats.peakCoin = Math.max(this.stats.peakCoin, Math.round(this.coin)); }
     const mood = 0.5 * n('bard') + 0.8 * Math.min(1, n('priest')) + 0.3 * n('teacher') + 0.4 * n('brewer');
     if (mood > 0) for (const r of this.alive) r.mood = Math.min(100, r.mood + mood);
     if (n('priest')) this.rep = Math.min(100, this.rep + 0.15);
@@ -581,6 +598,9 @@ export class Sim {
   private questTick() {
     const d = this.gameDay; if (d === this.qDay) return; this.qDay = d;
     this.specialize(this.alive.filter((r) => r.visitUntil === undefined).length); this.specEffects();
+    { const np = this.alive.filter((r) => r.visitUntil === undefined).length, st = this.stats; st.peakPop = Math.max(st.peakPop, np); st.peakCoin = Math.max(st.peakCoin, Math.round(this.coin)); st.peakFear = Math.max(st.peakFear, Math.round(this.fear * 10) / 10);
+      if (this.hist[this.hist.length - 1]?.[0] === d) this.hist.pop();
+      this.hist.push([d, np, Math.round(this.res.food), Math.round(this.res.wood), Math.round(this.res.stone), Math.round(this.res.tools), Math.round(this.coin), Math.round(this.rep), Math.round(this.avgMood), ...this.nb.map((v) => Math.round(v)), st.born, st.died, this.herd, Math.round(this.game)]); if (this.hist.length > 360) this.hist.shift(); }
     const pop = this.alive.filter((r) => r.visitUntil === undefined).length, q = this.quest;
     if (q) {
       const ok = q.k === 'stock' ? this.res.food >= q.goal : q.k === 'market' ? this.count('market') > 0 : pop >= q.goal;
@@ -609,7 +629,7 @@ export class Sim {
     if (this.time >= this.nextPlague) {
       this.nextPlague = this.time + this.rng.range(18, 30) * DAY_SECONDS;
       const pool = this.alive.filter((r) => r.visitUntil === undefined && !r.sick && !(r.imm && r.imm > this.gameDay));
-      if (this.alive.length >= 12 && pool.length) for (let k = 0; k < (this.alive.length > 45 ? 2 : 1); k++) { const r = pool[Math.floor(this.rng.next() * pool.length)]; r.sick = 4 + Math.floor(this.rng.next() * 4); this.log('plague'); this.story('plague', r.nameIdx); }
+      if (this.alive.length >= 12 && pool.length) for (let k = 0; k < (this.alive.length > 45 ? 2 : 1); k++) { const r = pool[Math.floor(this.rng.next() * pool.length)]; r.sick = 4 + Math.floor(this.rng.next() * 4); this.log('plague'); this.story('plague', r.nameIdx, undefined, undefined, r.id); }
     }
     this.stepRaid();
     this.ecoT -= TICK; if (this.ecoT <= 0) { this.ecoT = 1; this.stepEco(); }
@@ -664,7 +684,7 @@ export class Sim {
     target += (this.marks.some((m) => m.kind === 'rest' && Math.hypot(r.x - m.x, r.z - m.z) < 8) ? 4 : 0) + (this.marks.some((m) => m.kind === 'home' && Math.hypot(r.x - m.x, r.z - m.z) < 8) ? 2 : 0) + (this.policy.rest - 30) * 0.12 + (this.festival > 0 ? 10 : 0) + this.moodBoost;
     r.mood += (target - r.mood) * 0.01 * TICK * 10 * 0.1;
     r.discontent = r.mood < 38 ? Math.min(100, r.discontent + (this.trait(r) === 1 ? 0.35 : 0.5) * TICK) : Math.max(0, r.discontent - 0.3 * TICK);
-    if (r.discontent >= 100) { r.gone = true; this.release(r); this.log('left'); this.story('left', r.nameIdx); this.assignHomes(); return; }
+    if (r.discontent >= 100) { r.gone = true; this.release(r); this.log('left'); this.story('left', r.nameIdx, undefined, undefined, r.id); this.assignHomes(); return; }
 
     r.px = r.x; r.pz = r.z;
     // move toward target
@@ -967,9 +987,9 @@ export class Sim {
     }
     return path.length >= 2 ? path : null;
   }
-  save(): SaveData { return { v: 2, seed: this.seed, simTime: this.time, name: this.name, res: this.res, residents: this.residents, buildings: this.buildings, nextB: this.nextB, influence: this.influence, policy: this.policy, cd: this.cd, marks: this.marks, auto: this.auto, festival: this.festival, raidNext: this.nextRaid, damaged: this.damaged, fear: this.fear, tierMax: this.tierMax, chron: this.chron, cf: [...this.cflags], nextVisit: this.nextVisit, eco: this.eco.map((n) => n.v), ecoX: this.eco.map((n) => (n.ex ? 1 : 0)), game: this.game, herd: this.herd, coin: this.coin, rep: this.rep, nb: this.nb, nbAid: this.nbAid, nbDay: this.nbDay, nbPleaAt: this.nbPleaAt, qTavern: this.qTavern, quest: this.quest, qNext: this.qNext, qN: this.qN, drill: this.drill, fort: this.fort, hunted: this.hunted, nextPlague: this.nextPlague, nextAid: this.nextAid, nextDis: this.nextDisaster, works: this.works, nextWork: this.nextWork, nextFeast: this.nextFeast, traffic: [...this.traffic].map((v) => Math.round(v * 10) / 10), bonds: [...this.bonds].flatMap(([k, v]) => [k, Math.round(v)]), graves: this.graves, wdone: [...this.wdone], over: this.over }; }
+  save(): SaveData { return { v: 2, seed: this.seed, simTime: this.time, name: this.name, res: this.res, residents: this.residents, buildings: this.buildings, nextB: this.nextB, influence: this.influence, policy: this.policy, cd: this.cd, marks: this.marks, auto: this.auto, festival: this.festival, raidNext: this.nextRaid, damaged: this.damaged, fear: this.fear, tierMax: this.tierMax, chron: this.chron, cf: [...this.cflags], nextVisit: this.nextVisit, eco: this.eco.map((n) => n.v), ecoX: this.eco.map((n) => (n.ex ? 1 : 0)), game: this.game, herd: this.herd, coin: this.coin, rep: this.rep, pd: this.plagueDeaths, st: this.stats, hs: this.hist, nb: this.nb, nbAid: this.nbAid, nbDay: this.nbDay, nbPleaAt: this.nbPleaAt, qTavern: this.qTavern, quest: this.quest, qNext: this.qNext, qN: this.qN, drill: this.drill, fort: this.fort, hunted: this.hunted, nextPlague: this.nextPlague, nextAid: this.nextAid, nextDis: this.nextDisaster, works: this.works, nextWork: this.nextWork, nextFeast: this.nextFeast, traffic: [...this.traffic].map((v) => Math.round(v * 10) / 10), bonds: [...this.bonds].flatMap(([k, v]) => [k, Math.round(v)]), graves: this.graves, wdone: [...this.wdone], over: this.over }; }
   load(d: SaveData) {
-    this.res = d.res; this.residents = d.residents; this.buildings = d.buildings; this.nextB = d.nextB; this.time = d.simTime; if (d.influence !== undefined) this.influence = d.influence; if (d.policy) this.policy = { ...DEFAULT_POLICY(), ...d.policy }; if (d.cd) this.cd = d.cd; this.festival = d.festival ?? 0; this.nextAid = d.nextAid ?? 0; this.nextDisaster = d.nextDis ?? this.time + 15 * DAY_SECONDS; this.nextPlague = d.nextPlague ?? this.time + 12 * DAY_SECONDS; this.game = d.game ?? 8; this.herd = d.herd ?? 0; this.coin = d.coin ?? 0; this.rep = d.rep ?? 50; this.qTavern = d.qTavern ?? 0; this.nb = NB_INFO.map((x, i) => d.nb?.[i] ?? x.start); this.nbAid = d.nbAid ?? 0; this.nbDay = d.nbDay ?? 0; this.nbPleaAt = d.nbPleaAt ?? 0; this.quest = d.quest ?? null; this.qNext = d.qNext ?? this.gameDay + 8; this.qN = d.qN ?? 0; this.drill = d.drill ?? 0; this.fort = d.fort ?? 0; this.hunted = d.hunted ?? 0; this.works = d.works ?? 0; this.nextWork = d.nextWork ?? 0; this.nextFeast = d.nextFeast ?? 0; if (d.auto) this.auto = d.auto; this.marks = d.marks ?? []; if (d.raidNext) this.nextRaid = d.raidNext; this.damaged = d.damaged ?? 0; this.fear = d.fear ?? 0; this.tierMax = d.tierMax ?? 0; if (d.eco && d.eco.length === this.eco.length) { this.eco.forEach((n, i) => { n.v = d.eco![i]; n.ex = !!d.ecoX?.[i]; n.by = -1; n.take = 0; this.ecoShow(n, true); }); } for (const r of this.residents) r.node = undefined; if (d.chron) { this.chron = d.chron; this.cflags = new Set(d.cf ?? []); } this.nextVisit = d.nextVisit ?? this.time + 4 * DAY_SECONDS; this.policy = Object.assign({ alert: 1, evac: false, protect: null }, this.policy) as Policy;
+    this.res = d.res; this.residents = d.residents; this.buildings = d.buildings; this.nextB = d.nextB; this.time = d.simTime; if (d.influence !== undefined) this.influence = d.influence; if (d.policy) this.policy = { ...DEFAULT_POLICY(), ...d.policy }; if (d.cd) this.cd = d.cd; this.festival = d.festival ?? 0; this.nextAid = d.nextAid ?? 0; this.nextDisaster = d.nextDis ?? this.time + 15 * DAY_SECONDS; this.nextPlague = d.nextPlague ?? this.time + 12 * DAY_SECONDS; this.game = d.game ?? 8; this.herd = d.herd ?? 0; this.coin = d.coin ?? 0; this.rep = d.rep ?? 50; this.qTavern = d.qTavern ?? 0; this.nb = NB_INFO.map((x, i) => d.nb?.[i] ?? x.start); this.plagueDeaths = d.pd ?? 0; this.stats = { ...this.stats, from: this.gameDay, ...d.st }; this.hist = d.hs ?? []; this.nbAid = d.nbAid ?? 0; this.nbDay = d.nbDay ?? 0; this.nbPleaAt = d.nbPleaAt ?? 0; this.quest = d.quest ?? null; this.qNext = d.qNext ?? this.gameDay + 8; this.qN = d.qN ?? 0; this.drill = d.drill ?? 0; this.fort = d.fort ?? 0; this.hunted = d.hunted ?? 0; this.works = d.works ?? 0; this.nextWork = d.nextWork ?? 0; this.nextFeast = d.nextFeast ?? 0; if (d.auto) this.auto = d.auto; this.marks = d.marks ?? []; if (d.raidNext) this.nextRaid = d.raidNext; this.damaged = d.damaged ?? 0; this.fear = d.fear ?? 0; this.tierMax = d.tierMax ?? 0; if (d.eco && d.eco.length === this.eco.length) { this.eco.forEach((n, i) => { n.v = d.eco![i]; n.ex = !!d.ecoX?.[i]; n.by = -1; n.take = 0; this.ecoShow(n, true); }); } for (const r of this.residents) r.node = undefined; if (d.chron) { this.chron = d.chron; this.cflags = new Set(d.cf ?? []); } this.nextVisit = d.nextVisit ?? this.time + 4 * DAY_SECONDS; this.policy = Object.assign({ alert: 1, evac: false, protect: null }, this.policy) as Policy;
     this.bonds = new Map(); if (d.bonds) for (let i = 0; i + 1 < d.bonds.length; i += 2) this.bonds.set(d.bonds[i], d.bonds[i + 1]); this.graves = d.graves ?? []; this.wdone = new Set(d.wdone ?? []); this.storyDay = this.gameDay; this.over = !!d.over;
     if (d.traffic && d.traffic.length === 44 * 44) this.traffic = Float32Array.from(d.traffic); else { this.traffic = new Float32Array(44 * 44); this.bootstrapTraffic(); }
     this.rng = makeRng(this.seed ^ Math.floor(this.time * 10)); this.moodBoost = this.boost();

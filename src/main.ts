@@ -15,14 +15,15 @@ import { Fx } from './gfx/fx';
 import { loadWF } from './gfx/wf';
 import { FOOTPRINT, KINDS, makeBuilding } from './gfx/buildings';
 import { Sim, SaveData, DAY_SECONDS, Bld, Focus, INF_CAP, NB_INFO } from './sim/sim';
-import { dashHTML, drawChart, buildingHTML, residentExtra, Hist } from './dash';
+import { dashHTML, buildingHTML, residentExtra } from './dash';
+import { TABS, tabBar, dashTab, drawDashCharts, type Tab } from './dashx';
 import { Life } from './gfx/life';
 import { Lang, NAMES, ROLE_LABEL, t } from './i18n';
 
-const qs0 = new URLSearchParams(location.search);
 const SAVE_KEY = 'villagium-save-v1', SAVE_TS = 'villagium-save-ts', LANG_KEY = 'villagium-lang';
 const qs = new URLSearchParams(location.search);
-let lang: Lang = (qs0.get('lang') as Lang) || (localStorage.getItem(LANG_KEY) as Lang) || (navigator.language.startsWith('ko') ? 'ko' : 'en');
+const langPref = qs.get('lang') ?? localStorage.getItem(LANG_KEY);
+let lang: Lang = langPref === 'en' ? 'en' : 'ko';
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -234,9 +235,9 @@ function statusIcon(i: number, kind: 'sick' | 'hurt' | null, pos: THREE.Vector3,
   (sp.material as THREE.SpriteMaterial).map = ICONS[kind]; sp.visible = true; sp.position.set(pos.x, pos.y + 2.2 + Math.sin(t * 3 + i) * 0.08, pos.z);
 }
 let selected = qs.has('sel') ? Number(qs.get('sel')) : -1; let selB = qs.has('selb') ? Number(qs.get('selb')) : -1;
-const prng = makeRng(seed ^ 0x9e0b);
+const residentLook = (r: {id: number; role: Parameters<typeof rollLook>[1]}) => rollLook(makeRng(seed ^ 0x9e0b ^ Math.imul(r.id, 2654435761)), r.role);
 for (const r of sim.residents) {
-  const p = new Person(rollLook(prng, r.role));
+  const p = new Person(residentLook(r));
   scene.add(p.root); persons.push(p);
 }
 if (qs.has('snaptest')) setTimeout(() => { beginSnap(); catchUp(Number(qs.get('snaptest')) || 300, Math.max(speed, 1)); snapStart = elapsed; }, 900);
@@ -410,7 +411,7 @@ function bar(label: string, v: number, invert = false) { const pct = Math.round(
 function renderPanel() {
   const el = $('panel');
   if (selB >= 0 && selected < 0 && !inSample) { const b = sim.bld(selB); if (b) { el.hidden = false; el.innerHTML = buildingHTML(sim, b, lang); ring.visible = false; panelHook(el); return; } selB = -1; }
-  if (selected < 0 || inSample) { follow = false; el.hidden = true; ring.visible = false; return; }
+  if (selected < 0 || !sim.residents[selected] || inSample) { follow = false; el.hidden = true; ring.visible = false; return; }
   const d = t(lang), r = sim.residents[selected];
   el.hidden = false;
   el.innerHTML = `<h3>${NAMES[lang][r.nameIdx]}</h3><div class="sub">${ROLE_LABEL[lang][r.role]}${r.home === 0 ? ' · ' + d.homeless : ''}</div><div class="sub">${(d as any).traits[(r.id * 5 + r.nameIdx) % 6]} · ${lang === 'ko' ? `${r.since ?? 1}${d.since}` : `${d.since} ${r.since ?? 1}`}</div>` +
@@ -423,13 +424,18 @@ function panelHook(el: HTMLElement) {
   el.querySelectorAll<HTMLElement>('a[data-res]').forEach((a) => a.onclick = () => { selected = Number(a.dataset.res); selB = -1; renderPanel(); });
   el.querySelectorAll<HTMLElement>('a[data-bld]').forEach((a) => a.onclick = () => { selB = Number(a.dataset.bld); selected = -1; renderPanel(); });
 }
-// village dashboard + history (recorded per game hour during this session)
-const hist: Hist = []; let lastHistH = -1, dashOpen = qs.has('dash'), dashSig = '';
-function sampleHist() {
-  if (qs.has('fakehist') && hist.length < 60) for (let i = 0; i < 60; i++) hist.push({ day: 1, pop: 4 + i / 3, food: 40 + 50 * Math.sin(i / 8) + i, wood: 30 + i * 2, stone: 10 + i, mood: 60 });
-  const h = Math.floor(sim.time / (DAY_SECONDS / 24)); if (h === lastHistH) return; lastHistH = h;
-  hist.push({ day: sim.gameDay, pop: sim.alive.filter((r) => r.visitUntil === undefined).length, food: sim.res.food, wood: sim.res.wood, stone: sim.res.stone, mood: sim.avgMood }); if (hist.length > 240) hist.shift();
-}
+let dashOpen = qs.has('dash'), dashSig = '', dashTabId: Tab = 'ov';
+$('dash').onclick = (ev) => {
+  const el = ev.target as HTMLElement;
+  const tab = el.closest<HTMLButtonElement>('button[data-tab]')?.dataset.tab as Tab | undefined;
+  if (tab && TABS.includes(tab)) { dashTabId = tab; $('dash').querySelector('.dash-body')?.scrollTo(0, 0); renderDash(true); }
+  const id = Number(el.closest<HTMLButtonElement>('button[data-res]')?.dataset.res);
+  if (Number.isInteger(id) && sim.residents[id] && !sim.residents[id].gone) {
+    selected = id; selB = -1; follow = false;
+    if (window.matchMedia('(max-width: 520px)').matches) { dashOpen = false; renderDash(true); }
+    renderPanel();
+  }
+};
 // Set a toggle button's label only when it changed (rewriting it every tick swallowed clicks) and mark its open state.
 function setBtn(id: string, html: string, open: boolean) {
   const b = $(id); if (b.dataset.h !== html) { b.dataset.h = html; b.innerHTML = html; }
@@ -439,8 +445,16 @@ function renderDash(force = false) {
   const el = $('dash'); el.hidden = !dashOpen || inSample; document.body.classList.toggle('dash-open', dashOpen && !inSample);
   setBtn('btn-dash', `<span class="ic">📊</span><span class="bt">${lang === 'ko' ? '현황' : 'Overview'}</span>`, dashOpen && !inSample);
   if (el.hidden) { dashSig = ''; return; }
-  const sig = lang + hist.length + Math.floor(sim.time / 4); if (!force && sig === dashSig) return; dashSig = sig;
-  el.innerHTML = dashHTML(sim, lang, hist); drawChart(el.querySelector('canvas') as HTMLCanvasElement, hist);
+  const sig = `${lang}:${dashTabId}:${sim.gameDay}:${Math.floor(sim.time / 4)}`; if (!force && sig === dashSig) return; dashSig = sig;
+  if (!el.querySelector('.dash-body') || el.dataset.lang !== lang) {
+    el.innerHTML = `${tabBar(dashTabId, lang)}<div class="dash-body"></div>`; el.dataset.lang = lang;
+  }
+  el.querySelectorAll<HTMLButtonElement>('button[data-tab]').forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.tab === dashTabId)); });
+  const panel = el.querySelector<HTMLElement>('.dash-body')!;
+  const scroll = panel.scrollTop;
+  panel.innerHTML = (dashTabId === 'ov' ? dashHTML(sim, lang) : dashTab(sim, lang, dashTabId, { fem: (id) => persons[id]?.look.female }));
+  panel.scrollTop = scroll;
+  drawDashCharts(panel, sim, lang);
 }
 const wide = () => window.matchMedia('(min-width: 900px)').matches; // PC: status and chronicle panels can both be open
 $('btn-dash').onclick = () => { dashOpen = !dashOpen; if (dashOpen) { if (!wide()) { chronOpen = false; ivOpen = false; } renderIv(true); renderChron(true); } renderDash(true); };
@@ -524,7 +538,7 @@ function renderChron(force = false) {
   setBtn('btn-chr', `<span class="ic">☰</span><span class="bt">${d.chronBtn}</span>`, chronOpen && !inSample);
   el.hidden = !chronOpen || inSample; if (el.hidden) { chronSig = ''; return; }
   const sig = lang + sim.chron.length + (sim.chron[sim.chron.length - 1]?.k ?? ''); if (!force && sig === chronSig) return; chronSig = sig;
-  const rows = sim.chron.slice().reverse().map((c) => { const ri = c.a !== undefined && c.k !== 'season' ? sim.residents.findIndex((r) => !r.gone && r.nameIdx === c.a) : -1; return `<div class="ce"${ri >= 0 ? ` data-go="${ri}" style="cursor:pointer" title="${lang === 'ko' ? '눌러서 그 주민에게 이동' : 'Tap to jump to this resident'}"` : ''}><b>${c.d}${lang === 'ko' ? '일' : 'd'}</b><span>${chronLine(c)}</span>${ri >= 0 ? '<i>⌖</i>' : ''}</div>`; }).join('');
+  const rows = sim.chron.slice().reverse().map((c) => { const ri = c.rid !== undefined ? (sim.residents[c.rid] && !sim.residents[c.rid].gone ? c.rid : -1) : (c.a !== undefined && c.k !== 'season' && sim.alive.filter((r) => r.nameIdx === c.a).length === 1 ? sim.residents.findIndex((r) => !r.gone && r.nameIdx === c.a) : -1); return `<div class="ce"${ri >= 0 ? ` data-go="${ri}" style="cursor:pointer" title="${lang === 'ko' ? '눌러서 그 주민에게 이동' : 'Tap to jump to this resident'}"` : ''}><b>${c.d}${lang === 'ko' ? '일' : 'd'}</b><span>${chronLine(c)}</span>${ri >= 0 ? '<i>⌖</i>' : ''}</div>`; }).join('');
   el.innerHTML = `<h3>${d.chronTitle}</h3>${sim.chron.length ? `<a data-book="1" style="cursor:pointer;text-decoration:underline;font-size:11px">${lang === 'ko' ? '마을 연대기 책 내보내기 (.txt)' : 'Export village chronicle book (.txt)'}</a>` : ''}${rows || `<div class="sub">${d.chronEmpty}</div>`}`;
   el.querySelectorAll<HTMLElement>('a[data-book]').forEach((a) => a.onclick = () => exportBook());
   el.querySelectorAll<HTMLElement>('.ce[data-go]').forEach((n) => n.onclick = () => { selected = Number(n.dataset.go); selB = -1; follow = true; renderPanel(); });
@@ -534,7 +548,7 @@ let lastEv = 0, toastT = 0;
 function updateHud() {
   const d = t(lang), rs = sim.res;
   $('resbar').innerHTML = (['food', 'wood', 'stone', 'tools'] as const).map((k) => `<span>${d.res[k]}<b>${Math.floor(rs[k])}</b></span>`).join('');
-  sampleHist(); renderIv(); renderChron(); renderDash();
+  renderIv(); renderChron(); renderDash();
   { const vn = sim.name + ' · ' + d.tiers[sim.tier]; if ($('vname').textContent !== vn) $('vname').textContent = vn; }
   { const R = sim.raid, al = $('alarm'); const msg = R.stage === 'warn' ? d.alarmWarn.replace('{n}', String(R.size)).replace('{s}', String(Math.max(0, Math.ceil(R.t)))) : R.stage === 'attack' ? d.alarmAttack.replace('{n}', String(R.raiders.length)) : '';
     if (al.textContent !== msg) al.textContent = msg; document.body.classList.toggle('raid-warn', R.stage === 'warn'); document.body.classList.toggle('raid-atk', R.stage === 'attack'); }
@@ -589,9 +603,9 @@ function frame() {
   $('time').textContent = `${dayN}${t(lang).day} ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')} · ${t(lang).seasons[sim.season]}${sim.weather === 'clear' ? '' : ' ' + t(lang).weather[sim.weather]}`;
   terrain.water.position.y = Math.sin(elapsed * 0.6) * 0.03;
   const anim = Math.max(speed, 0.0001);
-  while (persons.length < sim.residents.length) { const r = sim.residents[persons.length]; const np = new Person(rollLook(prng, r.role)); scene.add(np.root); persons.push(np); }
+  while (persons.length < sim.residents.length) { const r = sim.residents[persons.length]; const np = new Person(residentLook(r)); scene.add(np.root); persons.push(np); }
   sim.residents.forEach((r, i) => {
-    if (!r.gone && persons[i] && personRole.get(persons[i]) !== undefined && personRole.get(persons[i]) !== r.role) { const old = persons[i]; scene.remove(old.root); const np = new Person(rollLook(prng, r.role)); np.root.position.copy(old.root.position); scene.add(np.root); persons[i] = np; personRole.set(np, r.role); }
+    if (!r.gone && persons[i] && personRole.get(persons[i]) !== undefined && personRole.get(persons[i]) !== r.role) { const old = persons[i]; scene.remove(old.root); const np = new Person(residentLook(r)); np.root.position.copy(old.root.position); scene.add(np.root); persons[i] = np; personRole.set(np, r.role); }
     if (persons[i] && !personRole.has(persons[i])) personRole.set(persons[i], r.role);
     if (r.gone) { statusIcon(i, null, persons[i]?.root.position ?? new THREE.Vector3(), 0); return; }
     const p = persons[i];
@@ -635,7 +649,7 @@ function frame() {
   if (wf && Math.floor(elapsed * 2) !== propTick) { propTick = Math.floor(elapsed * 2); addBuildingProps(); }
   propGroup.visible = !inSample;
   village.visible = !inSample;
-  if (selected >= 0 && !inSample) { const pr = persons[selected].root.position; ring.position.set(pr.x, pr.y + 0.05, pr.z); ring.visible = true; if (follow) { const k = Math.min(1, dt * 4), dx = (pr.x - controls.target.x) * k, dz = (pr.z - controls.target.z) * k; controls.target.x += dx; controls.target.z += dz; camera.position.x += dx; camera.position.z += dz; } if (Math.floor(elapsed * 4) !== frameTick) { frameTick = Math.floor(elapsed * 4); renderPanel(); } }
+  if (selected >= 0 && persons[selected] && !inSample) { const pr = persons[selected].root.position; ring.position.set(pr.x, pr.y + 0.05, pr.z); ring.visible = true; if (follow) { const k = Math.min(1, dt * 4), dx = (pr.x - controls.target.x) * k, dz = (pr.z - controls.target.z) * k; controls.target.x += dx; controls.target.z += dz; camera.position.x += dx; camera.position.z += dz; } if (Math.floor(elapsed * 4) !== frameTick) { frameTick = Math.floor(elapsed * 4); renderPanel(); } }
   if (Math.floor(elapsed * 4) !== hudTick) { hudTick = Math.floor(elapsed * 4); updateHud(); }
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('on'); }
   { const k = (keys.has('KeyE') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyQ') || keys.has('ArrowLeft') ? 1 : 0) + rotBtn; if (k) rotateView(k * 1.4 * dt); }
