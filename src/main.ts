@@ -567,6 +567,7 @@ function frame() {
   { const fg = scene.fog as THREE.Fog, tf = sim.weather === 'rain' ? 175 : sim.weather === 'snow' ? 150 : 260; fg.far += (tf - fg.far) * Math.min(1, dt * 0.8); }
   life.update(elapsed, focus.x, focus.z, sky.night, sim.weather !== 'clear', sim.weather === 'rain' ? 1 : sim.weather === 'snow' ? 0.5 : 0);
   life.setHerd(sim.herd, sim.buildings.filter((b) => b.kind === 'farm' && b.progress >= 1), elapsed, (x, z) => terrain.heightAt(x, z), inSample);
+  life.setWolves(sim.wolves, elapsed, (x, z) => terrain.heightAt(x, z), (x, z) => terrain.isLand(x, z), inSample);
   life.setDeer(sim.game, elapsed, (x, z) => terrain.heightAt(x, z), (x, z) => terrain.isLand(x, z), inSample);
   applySeason(sim.season, sim.weather);
   const dayN = sim.gameDay;

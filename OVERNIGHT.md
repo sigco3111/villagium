@@ -41,3 +41,6 @@ Raid kinds by day hash (no rng): thief (day>=15, size x0.6, faster, steals 35% f
 
 ## E10 reputation and rumours (cand 10)
 rep 0-100 (start 50): +0.4/day mood>=60, -0.6 food<10, -0.5 sick>=4, -0.3 fear>=3, +4 raid win, -3 raid death. Crossing 75/25 writes a rumour line in the chronicle. Sways sell/buy prices. Coin sink: paid feast at 300 coin (12 day cooldown). Coin still piles up (about 10k by day 120). Soak 450d seed1 pop 79, seed3 pop 86.
+
+## E11 predators (cand 3)
+Winter wolf packs (2-4) in ~60% of winters after day 30, derived from date (no save, no rng): deer cull, 40%/day to take a sheep unless 2+ towers. Dark wolves render at forest edge. Soak 450d seed1 pop 82, seed3 pop 86.

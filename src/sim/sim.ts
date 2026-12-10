@@ -173,6 +173,16 @@ export class Sim {
     if (this.rep >= 75 && !this.repHi) { this.repHi = true; this.story('rumorGood'); } else if (this.rep < 65) this.repHi = false;
     if (this.rep <= 25 && !this.repLo) { this.repLo = true; this.story('rumorBad'); } else if (this.rep > 35) this.repLo = false;
   }
+  /** winter wolf packs (2-4) in about 60% of winters after day 30; derived from the date, so nothing is saved and the rng is untouched */
+  get wolves(): number { const d = this.gameDay; if (d < 30 || this.season !== 3) return 0; const w = Math.floor(d / 40), h = (w * 7 + this.seed * 3) % 10; return h < 6 ? 2 + (h % 3) : 0; }
+  /** wolves cull the deer and sometimes take a sheep; two or more watchtowers keep them off the herd */
+  stepWolves() {
+    const n = this.wolves; if (!n) return;
+    const towers = this.buildings.filter((b) => b.kind === 'tower' && b.progress >= 1).length;
+    this.story('wolves', undefined, undefined, 'wolves' + Math.floor(this.gameDay / 40));
+    this.game = Math.max(1, this.game - Math.min(this.game - 1, Math.ceil(n * 0.7)));
+    if (this.herd > 0 && towers < 2 && this.rng.next() < 0.4) { this.herd--; this.log('wolfKill'); }
+  }
   get sickCount() { return this.alive.filter((r) => r.sick).length; }
   /** once a day: the sick spread it to housemates and people nearby, then mend or die. Chapels (care) lower the odds. */
   private stepPlague() {
@@ -199,7 +209,7 @@ export class Sim {
     }
     if (this.gameDay !== this.ecoDay) {
       this.ecoDay = this.gameDay;
-      this.stepPlague(); this.stepDisaster(); this.stepHerd(); this.stepTrade(); this.stepRep();
+      this.stepPlague(); this.stepDisaster(); this.stepHerd(); this.stepTrade(); this.stepRep(); this.stepWolves();
       // relief caravan: a starving village (food near zero, 20+ people) is sometimes passed by travellers who sell grain, at most once per 10 days
       if (this.res.food < 8 && this.alive.length > 20 && this.time >= this.nextAid) { this.res.food += 80; this.nextAid = this.time + 10 * DAY_SECONDS; this.log('aid'); this.story('aid'); }
       // wildlife: logistic growth in the warm seasons, winter starvation when over capacity, hunting pressure comes from foragers

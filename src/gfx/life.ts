@@ -27,6 +27,25 @@ export class Life {
       g.position.set(x, heightAt(x, z), z); g.rotation.y = -(a + Math.PI / 2) + Math.sin(t * 0.4 + u.o) * 0.6; g.rotation.z = 0;
     });
   }
+  private wolves: THREE.Group[] = [];
+  /** winter wolf pack lurking at the forest edge, dark box animals that pace slowly */
+  setWolves(n: number, t: number, heightAt: (x: number, z: number) => number, isLand: (x: number, z: number) => boolean, hide: boolean) {
+    n = Math.min(4, Math.max(0, n));
+    while (this.wolves.length < n) {
+      const g = new THREE.Group(), body = new THREE.MeshLambertMaterial({ color: 0x4a4d55 });
+      const b = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.4, 0.3), body); b.position.y = 0.5;
+      const h = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.26, 0.24), body); h.position.set(0.5, 0.72, 0);
+      for (const [x, z] of [[-0.28, -0.1], [-0.28, 0.1], [0.28, -0.1], [0.28, 0.1]]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.4, 0.09), body); l.position.set(x, 0.2, z); g.add(l); }
+      g.add(b, h); g.scale.setScalar(1.5); g.userData = { o: this.wolves.length * 1.9 }; this.group.add(g); this.wolves.push(g);
+    }
+    this.wolves.forEach((g, i) => {
+      g.visible = i < n && !hide; if (!g.visible) return;
+      const o = (g.userData as { o: number }).o, a = 0.8 + o + Math.sin(t * 0.04 + o) * 0.5, rad = 26 + (i % 2) * 2 + Math.sin(t * 0.05 + o) * 1.5;
+      const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
+      if (!isLand(x, z)) { g.visible = false; return; }
+      g.position.set(x, heightAt(x, z), z); g.rotation.y = -(a + Math.PI / 2) + Math.sin(t * 0.5 + o) * 0.5;
+    });
+  }
   private herd: THREE.Group[] = [];
   /** sheep grazing beside the farms, one per head */
   setHerd(n: number, farms: { x: number; z: number }[], t: number, heightAt: (x: number, z: number) => number, hide: boolean) {
