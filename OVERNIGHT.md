@@ -23,3 +23,6 @@ S8 result: ?gravetest=1 deployed (c5e5dfd, bundle index-DkhbSElA). Gravestones v
 
 ## E4 traits (cand 8)
 Personality now mechanical: hardworking work x1.12, curious forage x1.2, kind/shy chat mood 0.6/0.3, brave raid dmg x1.3, shy non-guards hide, easygoing discontent x0.7. Soak 450d: seed1 pop 81, seed3 pop 84.
+
+## E5 observation tools (cand 11)
+History graph and chronicle already existed; added camera follow link in resident panel (toggle, smooth). No sim change.

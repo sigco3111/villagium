@@ -223,6 +223,7 @@ if (qs.has('warp')) { for (let i = 0; i < Number(qs.get('warp')) * 10; i++) sim.
 // residents
 initWFPeople(scene, 80);
 const persons: Person[] = [];
+let follow = false;
 let selected = qs.has('sel') ? Number(qs.get('sel')) : -1; let selB = qs.has('selb') ? Number(qs.get('selb')) : -1;
 const prng = makeRng(seed ^ 0x9e0b);
 for (const r of sim.residents) {
@@ -399,12 +400,13 @@ function bar(label: string, v: number, invert = false) { const pct = Math.round(
 function renderPanel() {
   const el = $('panel');
   if (selB >= 0 && selected < 0 && !inSample) { const b = sim.bld(selB); if (b) { el.hidden = false; el.innerHTML = buildingHTML(sim, b, lang); ring.visible = false; panelHook(el); return; } selB = -1; }
-  if (selected < 0 || inSample) { el.hidden = true; ring.visible = false; return; }
+  if (selected < 0 || inSample) { follow = false; el.hidden = true; ring.visible = false; return; }
   const d = t(lang), r = sim.residents[selected];
   el.hidden = false;
   el.innerHTML = `<h3>${NAMES[lang][r.nameIdx]}</h3><div class="sub">${ROLE_LABEL[lang][r.role]}${r.home === 0 ? ' · ' + d.homeless : ''}</div><div class="sub">${(d as any).traits[(r.id * 5 + r.nameIdx) % 6]} · ${lang === 'ko' ? `${r.since ?? 1}${d.since}` : `${d.since} ${r.since ?? 1}`}</div>` +
     bar(d.needs.hunger, r.hunger, true) + bar(d.needs.energy, r.energy) + bar(d.needs.mood, r.mood) + bar(d.needs.disc + ' · ' + (d as any).stages[r.discontent < 15 ? 0 : r.discontent < 50 ? 1 : r.discontent < 80 ? 2 : 3], r.discontent) +
-    `<div class="why">${d.acts[r.act]} · ${d.why[r.why]}</div>` + residentExtra(sim, r, lang);
+    `<div class="why">${d.acts[r.act]} · ${d.why[r.why]}</div>` + residentExtra(sim, r, lang) + `<div class="why"><a data-follow="1" style="cursor:pointer;text-decoration:underline">${follow ? (lang === 'ko' ? '추적 중 (끄기)' : 'Following (stop)') : (lang === 'ko' ? '카메라로 따라가기' : 'Follow with camera')}</a></div>`;
+  el.querySelectorAll<HTMLElement>('a[data-follow]').forEach((a) => a.onclick = () => { follow = !follow; renderPanel(); });
   panelHook(el);
 }
 function panelHook(el: HTMLElement) {
@@ -599,7 +601,7 @@ function frame() {
   if (wf && Math.floor(elapsed * 2) !== propTick) { propTick = Math.floor(elapsed * 2); addBuildingProps(); }
   propGroup.visible = !inSample;
   village.visible = !inSample;
-  if (selected >= 0 && !inSample) { const pr = persons[selected].root.position; ring.position.set(pr.x, pr.y + 0.05, pr.z); ring.visible = true; if (Math.floor(elapsed * 4) !== frameTick) { frameTick = Math.floor(elapsed * 4); renderPanel(); } }
+  if (selected >= 0 && !inSample) { const pr = persons[selected].root.position; ring.position.set(pr.x, pr.y + 0.05, pr.z); ring.visible = true; if (follow) { const k = Math.min(1, dt * 4), dx = (pr.x - controls.target.x) * k, dz = (pr.z - controls.target.z) * k; controls.target.x += dx; controls.target.z += dz; camera.position.x += dx; camera.position.z += dz; } if (Math.floor(elapsed * 4) !== frameTick) { frameTick = Math.floor(elapsed * 4); renderPanel(); } }
   if (Math.floor(elapsed * 4) !== hudTick) { hudTick = Math.floor(elapsed * 4); updateHud(); }
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('on'); }
   { const k = (keys.has('KeyE') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyQ') || keys.has('ArrowLeft') ? 1 : 0) + rotBtn; if (k) rotateView(k * 1.4 * dt); }
