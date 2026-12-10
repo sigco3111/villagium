@@ -81,3 +81,7 @@ Mercenaries: 200 coin, during a raid, hit raiders x1.5 for that raid; delegate h
 ## R3-2 neighbour villages
 - Two neighbours (Pinewood, Riverford) with goodwill 0-100 (start 30, fades 0.6/day). Gift = 120 coin, +18 goodwill, +1.5 rep (buttons in the intervention panel, delegate auto-gifts when coin >= 400). Goodwill >= 55 at a raid warning: neighbours send sellswords for that raid (once per 12 days). Saved (nb, nbAid). Dashboard chips show goodwill.
 - Soaks: no intervention 18-34 days on 12/12; delegate 300 days alive on seeds 1-6 (pop 73-93, coin now spent instead of piling up).
+
+## R3-2b six villages (player + 5 neighbours)
+- Neighbours: Pinewood (trade: >=40 goodwill gives +1 coin, +0.5 food/day, trade event), Riverford (farming: +1.2 food/day, food aid when starving), Ironhold (warlike: >=55 sends sellswords at raids), Redcliff (hostile, starts 8: below 20 steals food and raids grow x1.25), Moonwood (scholars: heals, +mood). Diplomatic event every 9 days (plea for food, trade, raid). Gift buttons for all five, dashboard bars, delegate gifts to the lowest goodwill when coin >= 400.
+- Soaks: no intervention over at 17-38 days on 12 seeds (s7 and s10 at 38); delegate 300 days alive on seeds 1-7.
