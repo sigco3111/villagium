@@ -263,8 +263,9 @@ scene.add(showcase);
 const lineup: Person[] = [];
 {
   const srng = makeRng(4242);
+  const LU: import('./gfx/people').Role[] = ['villager', 'farmer', 'builder', 'guard', 'merchant', 'elder', 'hunter', 'woodcutter', 'miner', 'fisher', 'herder', 'smith', 'priest', 'healer', 'brewer', 'bard', 'weaver', 'scout', 'teacher', 'child'];
   for (let i = 0; i < 20; i++) {
-    const role = i < 14 ? ROLES[i % ROLES.length] : ROLES[(i * 3) % ROLES.length];
+    const role = LU[i];
     const p = new Person(rollLook(srng, role));
     const row = Math.floor(i / 10), col = i % 10;
     p.root.position.set((col - 4.5) * 2.1, 0, 1 + row * 3.2);
