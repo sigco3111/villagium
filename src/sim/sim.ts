@@ -81,7 +81,7 @@ export class Sim {
   auto: Auto = { a6: false, a8: false, d1: false, d8: false, d4: false }; private autoT = 0;
   marks: Mark[] = [];
   raid: Raid = { stage: 'none', t: 0, raiders: [], size: 0 }; nextRaid = TUNE.raidFirst * DAY_SECONDS; damaged = 0; fear = 0; repT = 0; nextRid = 1; nextMigrant = 1 * DAY_SECONDS; cd = { a6: -99, a8: -99 }; festival = 0; works = 0; nextWork = 0; nextFeast = 0; blight = 0; nextCrisis = 4 * DAY_SECONDS; tierMax = 0; nextVisit = 4 * DAY_SECONDS;
-  merc = 0; drill = 0; fort = 0; rep = 50; repHi = false; repLo = false; coin = 0; herd = 0; game = 8; hunted = 0; nextAid = 0; drought = 0; cold = 0; nextDisaster = 22 * DAY_SECONDS; nextPlague = 16 * DAY_SECONDS; plagueDeaths = 0; eco: ENode[] = []; private ecoT = 0; private ecoDay = 0; treeBase = 1; forestFrac = 1;
+  fires: { x: number; z: number; t: number }[] = []; merc = 0; drill = 0; fort = 0; rep = 50; repHi = false; repLo = false; coin = 0; herd = 0; game = 8; hunted = 0; nextAid = 0; drought = 0; cold = 0; nextDisaster = 22 * DAY_SECONDS; nextPlague = 16 * DAY_SECONDS; plagueDeaths = 0; eco: ENode[] = []; private ecoT = 0; private ecoDay = 0; treeBase = 1; forestFrac = 1;
   rng: Rng; private acc = 0; name: string; private nextB = 1; private decideT = 0;
   /** path-grown roads: residents wear trails where they walk (44x44 grid, 1 unit cells, offset +22) */
   traffic = new Float32Array(44 * 44);
@@ -145,6 +145,7 @@ export class Sim {
     const wells = this.buildings.filter((w) => w.kind === 'well' && w.progress >= 1 && Math.hypot(w.x - b.x, w.z - b.z) < 9).length;
     let hit = 1;
     if (!wells) for (const o of burnable) if (o !== b && Math.hypot(o.x - b.x, o.z - b.z) < 7 && this.rng.next() < 0.3 * (se === 1 ? 1.4 : 1) && hit < 4) hit++;
+    this.fires.push({ x: b.x, z: b.z, t: wells ? 6 : 16 }); for (const o of burnable) if (o !== b && hit > 1 && !wells && Math.hypot(o.x - b.x, o.z - b.z) < 7 && this.fires.length < hit) this.fires.push({ x: o.x, z: o.z, t: 16 });
     this.damaged += hit; this.res.wood *= 1 - 0.04 * hit; if (b.kind === 'store') this.res.food *= 0.9;
     this.log('fire', b.kind); this.story(wells ? 'fireOut' : 'fire', undefined, hit);
   }
@@ -531,7 +532,7 @@ export class Sim {
       this.nextCrisis = this.time + this.rng.range(5, 8) * DAY_SECONDS;
       this.blight = 2 * DAY_SECONDS; this.res.food *= 0.6; this.log('blight'); this.story('blight');
     }
-    if (this.blight > 0) this.blight -= TICK; if (this.drought > 0) this.drought -= TICK; if (this.cold > 0) this.cold -= TICK;
+    if (this.blight > 0) this.blight -= TICK; if (this.fires.length) { for (const f of this.fires) f.t -= TICK; this.fires = this.fires.filter((f) => f.t > 0); } if (this.drought > 0) this.drought -= TICK; if (this.cold > 0) this.cold -= TICK;
     if (this.time >= this.nextPlague) {
       this.nextPlague = this.time + this.rng.range(18, 30) * DAY_SECONDS;
       const pool = this.alive.filter((r) => r.visitUntil === undefined && !r.sick && !(r.imm && r.imm > this.gameDay));

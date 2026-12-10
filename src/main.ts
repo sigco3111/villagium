@@ -602,6 +602,11 @@ function frame() {
     syncRaiders(alpha, elapsed, dt);
     // burning buildings while damage is unrepaired; sparks over the plaza during a festival
     if (sim.damaged > 0 && speed > 0) { const bs = sim.buildings.filter((b) => b.progress >= 1 && b.kind !== 'well'); const b = bs[Math.floor(elapsed * 7) % Math.max(1, bs.length)]; if (b && Math.floor(elapsed * 7) % 3 === 0 && sim.raid.stage !== 'none') fx.emit(b.x, terrain.heightAt(b.x, b.z) + 1.5, b.z, 'fire'); }
+    if (speed > 0) {
+      for (const f of sim.fires) { const y = terrain.heightAt(f.x, f.z); for (let k = 0; k < 3; k++) fx.emit(f.x, y + 1.2, f.z, 'fire'); if (Math.random() < 0.5) sfx.emit(f.x, y + 3, f.z, 'smoke'); }
+      if (sim.drought > 0 && Math.random() < 0.5) fx.emit(focus.x, 0, focus.z, 'spark');
+      if (sim.cold > 0) sim.alive.forEach((r, i) => { if (r.gone || Math.random() > dt * 1.5) return; const p = persons[i]; if (p) sfx.emit(p.root.position.x, p.root.position.y + 1.5, p.root.position.z, 'smoke'); });
+    }
     if (sim.weather !== 'clear' && speed > 0) { for (let k = 0; k < (sim.weather === 'rain' ? 5 : 2); k++) wfx.emit(focus.x, 0, focus.z, sim.weather); }
     if (speed > 0 && Math.random() < Math.min(1, dt * 6)) { const hs = sim.buildings.filter((b) => b.progress >= 1 && (b.kind === 'house' || b.kind === 'smithy' || b.kind === 'tavern')); const b = hs[Math.floor(Math.random() * hs.length)]; if (b) sfx.emit(b.x + 0.6, terrain.heightAt(b.x, b.z) + 2.6, b.z - 0.5, 'smoke'); }
     if (sim.festival > 0 && speed > 0 && Math.random() < 0.6) fx.emit(0, 0, 0, 'spark');

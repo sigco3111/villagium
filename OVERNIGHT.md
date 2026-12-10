@@ -53,3 +53,6 @@ TUNE defaults: first raid day 12, gap x0.6, size x2 (cap 24), no raid death cap,
 
 ## R2-B economy 2
 Mercenaries: 200 coin, during a raid, hit raiders x1.5 for that raid; delegate hires automatically, manual button in the intervention panel. Merchants earn 0.8 coin/day each with a market. hard.ts: no-intervention over@21-28 (6/6 seeds), delegate 300d seed3 pop 78, seed4 pop 66 (was 52/31).
+
+## R2-C trial effects
+- Burning buildings now show flames and smoke for the fire disaster (sim.fires, visual only, not saved). Cold snap: breath puffs on residents. Drought: floating dust motes. No external assets added (pixelfx licence check not completed, so none used).
