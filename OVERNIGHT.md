@@ -29,3 +29,6 @@ History graph and chronicle already existed; added camera follow link in residen
 
 ## E6 ambience/status icons (cand 12, part)
 Head-top status icons: sick (plague) always, hurt only during raid attack (hp never regenerates in sim, so not shown afterwards). Emoji canvas sprites, no external assets. No sim change.
+
+## E7 livestock (cand 4)
+herd: 2 per farm cap, from day 12, breeds outside winter, +0.12 food/head/day, cold snap kills (30%/day), winter shortage slaughter (+6 food). Sheep render beside farms; dash card Deer / Herd. Soak 450d seed1 pop 76 (was 81, noise level).

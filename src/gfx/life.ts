@@ -27,6 +27,24 @@ export class Life {
       g.position.set(x, heightAt(x, z), z); g.rotation.y = -(a + Math.PI / 2) + Math.sin(t * 0.4 + u.o) * 0.6; g.rotation.z = 0;
     });
   }
+  private herd: THREE.Group[] = [];
+  /** sheep grazing beside the farms, one per head */
+  setHerd(n: number, farms: { x: number; z: number }[], t: number, heightAt: (x: number, z: number) => number, hide: boolean) {
+    n = Math.min(40, Math.max(0, Math.round(n)));
+    while (this.herd.length < n) {
+      const g = new THREE.Group(), wool = new THREE.MeshLambertMaterial({ color: 0xf1ede2 }), dark = new THREE.MeshLambertMaterial({ color: 0x3a3631 });
+      const b = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.4, 0.36), wool); b.position.y = 0.4;
+      const h = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), dark); h.position.set(0.38, 0.5, 0);
+      for (const [x, z] of [[-0.2, -0.1], [-0.2, 0.1], [0.2, -0.1], [0.2, 0.1]]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.22, 0.07), dark); l.position.set(x, 0.11, z); g.add(l); }
+      g.add(b, h); g.scale.setScalar(1.3); g.userData = { o: this.herd.length * 1.7 }; this.group.add(g); this.herd.push(g);
+    }
+    this.herd.forEach((g, i) => {
+      g.visible = i < n && !hide && farms.length > 0; if (!g.visible) return;
+      const f = farms[i % farms.length], o = (g.userData as { o: number }).o, a = i * 2.4 + Math.sin(t * 0.05 + o) * 0.5, r = 4.2 + (i % 3) * 0.9;
+      const x = f.x + Math.cos(a) * r, z = f.z + Math.sin(a) * r;
+      g.position.set(x, heightAt(x, z), z); g.rotation.y = -a + Math.sin(t * 0.3 + o) * 0.8;
+    });
+  }
   constructor(n = 12) {
     const g = new THREE.BufferGeometry();
     // two wing triangles, a flat V seen from above; flapped by scaling Y in update

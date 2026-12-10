@@ -52,7 +52,7 @@ export const TIER_POP = [0, 8, 14, 20, 32, 48];
 export type ENode = { kind: 'tree' | 'rock' | 'bush'; x: number; z: number; v: number; ex: boolean; take: number; f: number; by: number; t: TNode };
 export const ROCK_MAX = 18, BUSH_MAX = 4, TREE_WOOD = 8;
 export type Grave = { n: number; d: number; x: number; z: number };
-export type SaveData = { over?: boolean; bonds?: number[]; graves?: Grave[]; wdone?: number[]; chron?: Chron[]; cf?: string[]; game?: number; hunted?: number; nextPlague?: number; nextAid?: number; nextDis?: number; eco?: number[]; ecoX?: number[]; v: 2; tierMax?: number; nextVisit?: number; seed: number; simTime: number; name: string; res: Res; residents: Resident[]; buildings: Bld[]; nextB: number; influence?: number; policy?: Policy; cd?: { a6: number; a8: number }; marks?: Mark[]; auto?: Auto; festival?: number; raidNext?: number; damaged?: number; fear?: number; traffic?: number[]; works?: number; nextWork?: number; nextFeast?: number };
+export type SaveData = { over?: boolean; bonds?: number[]; graves?: Grave[]; wdone?: number[]; chron?: Chron[]; cf?: string[]; game?: number; herd?: number; hunted?: number; nextPlague?: number; nextAid?: number; nextDis?: number; eco?: number[]; ecoX?: number[]; v: 2; tierMax?: number; nextVisit?: number; seed: number; simTime: number; name: string; res: Res; residents: Resident[]; buildings: Bld[]; nextB: number; influence?: number; policy?: Policy; cd?: { a6: number; a8: number }; marks?: Mark[]; auto?: Auto; festival?: number; raidNext?: number; damaged?: number; fear?: number; traffic?: number[]; works?: number; nextWork?: number; nextFeast?: number };
 export type Chron = { d: number; k: string; a?: number; b?: number };
 export type SimEvent = { t: number; key: string; kind?: BuildingKind };
 
@@ -78,7 +78,7 @@ export class Sim {
   auto: Auto = { a6: false, a8: false, d1: false, d8: false, d4: false }; private autoT = 0;
   marks: Mark[] = [];
   raid: Raid = { stage: 'none', t: 0, raiders: [], size: 0 }; nextRaid = 9 * DAY_SECONDS; damaged = 0; fear = 0; repT = 0; nextRid = 1; nextMigrant = 1 * DAY_SECONDS; cd = { a6: -99, a8: -99 }; festival = 0; works = 0; nextWork = 0; nextFeast = 0; blight = 0; nextCrisis = 4 * DAY_SECONDS; tierMax = 0; nextVisit = 4 * DAY_SECONDS;
-  game = 8; hunted = 0; nextAid = 0; drought = 0; cold = 0; nextDisaster = 22 * DAY_SECONDS; nextPlague = 16 * DAY_SECONDS; plagueDeaths = 0; eco: ENode[] = []; private ecoT = 0; private ecoDay = 0; treeBase = 1; forestFrac = 1;
+  herd = 0; game = 8; hunted = 0; nextAid = 0; drought = 0; cold = 0; nextDisaster = 22 * DAY_SECONDS; nextPlague = 16 * DAY_SECONDS; plagueDeaths = 0; eco: ENode[] = []; private ecoT = 0; private ecoDay = 0; treeBase = 1; forestFrac = 1;
   rng: Rng; private acc = 0; name: string; private nextB = 1; private decideT = 0;
   /** path-grown roads: residents wear trails where they walk (44x44 grid, 1 unit cells, offset +22) */
   traffic = new Float32Array(44 * 44);
@@ -145,6 +145,17 @@ export class Sim {
     this.damaged += hit; this.res.wood *= 1 - 0.04 * hit; if (b.kind === 'store') this.res.food *= 0.9;
     this.log('fire', b.kind); this.story(wells ? 'fireOut' : 'fire', undefined, hit);
   }
+  /** livestock: a small flock per farm. Breeds outside winter, gives a little food each day, thins out in a cold snap or when the stores run dry. Never touches the rng when there are no farms. */
+  stepHerd() {
+    const farms = this.buildings.filter((b) => b.kind === 'farm' && b.progress >= 1).length, cap = farms * 2, se = this.season;
+    if (this.herd === 0 && farms >= 1 && this.gameDay >= 12) this.herd = 2;
+    if (this.herd > cap) this.herd -= Math.min(this.herd - cap, Math.ceil((this.herd - cap) * 0.3));
+    if (this.herd <= 0) return;
+    if (se !== 3 && this.herd < cap && this.herd >= 2) { const b = this.herd * 0.07; this.herd += Math.floor(b) + (this.rng.next() < b % 1 ? 1 : 0); }
+    this.res.food += 0.12 * this.herd;
+    if (this.cold > 0 && this.rng.next() < 0.3) this.herd--;
+    if (se === 3 && this.res.food < 10 && this.herd > 2) { this.herd--; this.res.food += 6; }
+  }
   get sickCount() { return this.alive.filter((r) => r.sick).length; }
   /** once a day: the sick spread it to housemates and people nearby, then mend or die. Chapels (care) lower the odds. */
   private stepPlague() {
@@ -171,7 +182,7 @@ export class Sim {
     }
     if (this.gameDay !== this.ecoDay) {
       this.ecoDay = this.gameDay;
-      this.stepPlague(); this.stepDisaster();
+      this.stepPlague(); this.stepDisaster(); this.stepHerd();
       // relief caravan: a starving village (food near zero, 20+ people) is sometimes passed by travellers who sell grain, at most once per 10 days
       if (this.res.food < 8 && this.alive.length > 20 && this.time >= this.nextAid) { this.res.food += 80; this.nextAid = this.time + 10 * DAY_SECONDS; this.log('aid'); this.story('aid'); }
       // wildlife: logistic growth in the warm seasons, winter starvation when over capacity, hunting pressure comes from foragers
@@ -805,9 +816,9 @@ export class Sim {
     }
     return path.length >= 2 ? path : null;
   }
-  save(): SaveData { return { v: 2, seed: this.seed, simTime: this.time, name: this.name, res: this.res, residents: this.residents, buildings: this.buildings, nextB: this.nextB, influence: this.influence, policy: this.policy, cd: this.cd, marks: this.marks, auto: this.auto, festival: this.festival, raidNext: this.nextRaid, damaged: this.damaged, fear: this.fear, tierMax: this.tierMax, chron: this.chron, cf: [...this.cflags], nextVisit: this.nextVisit, eco: this.eco.map((n) => n.v), ecoX: this.eco.map((n) => (n.ex ? 1 : 0)), game: this.game, hunted: this.hunted, nextPlague: this.nextPlague, nextAid: this.nextAid, nextDis: this.nextDisaster, works: this.works, nextWork: this.nextWork, nextFeast: this.nextFeast, traffic: [...this.traffic].map((v) => Math.round(v * 10) / 10), bonds: [...this.bonds].flatMap(([k, v]) => [k, Math.round(v)]), graves: this.graves, wdone: [...this.wdone], over: this.over }; }
+  save(): SaveData { return { v: 2, seed: this.seed, simTime: this.time, name: this.name, res: this.res, residents: this.residents, buildings: this.buildings, nextB: this.nextB, influence: this.influence, policy: this.policy, cd: this.cd, marks: this.marks, auto: this.auto, festival: this.festival, raidNext: this.nextRaid, damaged: this.damaged, fear: this.fear, tierMax: this.tierMax, chron: this.chron, cf: [...this.cflags], nextVisit: this.nextVisit, eco: this.eco.map((n) => n.v), ecoX: this.eco.map((n) => (n.ex ? 1 : 0)), game: this.game, herd: this.herd, hunted: this.hunted, nextPlague: this.nextPlague, nextAid: this.nextAid, nextDis: this.nextDisaster, works: this.works, nextWork: this.nextWork, nextFeast: this.nextFeast, traffic: [...this.traffic].map((v) => Math.round(v * 10) / 10), bonds: [...this.bonds].flatMap(([k, v]) => [k, Math.round(v)]), graves: this.graves, wdone: [...this.wdone], over: this.over }; }
   load(d: SaveData) {
-    this.res = d.res; this.residents = d.residents; this.buildings = d.buildings; this.nextB = d.nextB; this.time = d.simTime; if (d.influence !== undefined) this.influence = d.influence; if (d.policy) this.policy = { ...DEFAULT_POLICY(), ...d.policy }; if (d.cd) this.cd = d.cd; this.festival = d.festival ?? 0; this.nextAid = d.nextAid ?? 0; this.nextDisaster = d.nextDis ?? this.time + 15 * DAY_SECONDS; this.nextPlague = d.nextPlague ?? this.time + 12 * DAY_SECONDS; this.game = d.game ?? 8; this.hunted = d.hunted ?? 0; this.works = d.works ?? 0; this.nextWork = d.nextWork ?? 0; this.nextFeast = d.nextFeast ?? 0; if (d.auto) this.auto = d.auto; this.marks = d.marks ?? []; if (d.raidNext) this.nextRaid = d.raidNext; this.damaged = d.damaged ?? 0; this.fear = d.fear ?? 0; this.tierMax = d.tierMax ?? 0; if (d.eco && d.eco.length === this.eco.length) { this.eco.forEach((n, i) => { n.v = d.eco![i]; n.ex = !!d.ecoX?.[i]; n.by = -1; n.take = 0; this.ecoShow(n, true); }); } for (const r of this.residents) r.node = undefined; if (d.chron) { this.chron = d.chron; this.cflags = new Set(d.cf ?? []); } this.nextVisit = d.nextVisit ?? this.time + 4 * DAY_SECONDS; this.policy = Object.assign({ alert: 1, evac: false, protect: null }, this.policy) as Policy;
+    this.res = d.res; this.residents = d.residents; this.buildings = d.buildings; this.nextB = d.nextB; this.time = d.simTime; if (d.influence !== undefined) this.influence = d.influence; if (d.policy) this.policy = { ...DEFAULT_POLICY(), ...d.policy }; if (d.cd) this.cd = d.cd; this.festival = d.festival ?? 0; this.nextAid = d.nextAid ?? 0; this.nextDisaster = d.nextDis ?? this.time + 15 * DAY_SECONDS; this.nextPlague = d.nextPlague ?? this.time + 12 * DAY_SECONDS; this.game = d.game ?? 8; this.herd = d.herd ?? 0; this.hunted = d.hunted ?? 0; this.works = d.works ?? 0; this.nextWork = d.nextWork ?? 0; this.nextFeast = d.nextFeast ?? 0; if (d.auto) this.auto = d.auto; this.marks = d.marks ?? []; if (d.raidNext) this.nextRaid = d.raidNext; this.damaged = d.damaged ?? 0; this.fear = d.fear ?? 0; this.tierMax = d.tierMax ?? 0; if (d.eco && d.eco.length === this.eco.length) { this.eco.forEach((n, i) => { n.v = d.eco![i]; n.ex = !!d.ecoX?.[i]; n.by = -1; n.take = 0; this.ecoShow(n, true); }); } for (const r of this.residents) r.node = undefined; if (d.chron) { this.chron = d.chron; this.cflags = new Set(d.cf ?? []); } this.nextVisit = d.nextVisit ?? this.time + 4 * DAY_SECONDS; this.policy = Object.assign({ alert: 1, evac: false, protect: null }, this.policy) as Policy;
     this.bonds = new Map(); if (d.bonds) for (let i = 0; i + 1 < d.bonds.length; i += 2) this.bonds.set(d.bonds[i], d.bonds[i + 1]); this.graves = d.graves ?? []; this.wdone = new Set(d.wdone ?? []); this.storyDay = this.gameDay; this.over = !!d.over;
     if (d.traffic && d.traffic.length === 44 * 44) this.traffic = Float32Array.from(d.traffic); else { this.traffic = new Float32Array(44 * 44); this.bootstrapTraffic(); }
     this.rng = makeRng(this.seed ^ Math.floor(this.time * 10)); this.moodBoost = this.boost();
