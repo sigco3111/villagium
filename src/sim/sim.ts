@@ -5,7 +5,7 @@ import { BuildingKind } from '../gfx/buildings';
 
 export const TICK = 0.1;            // fixed sim step (seconds)
 export const GROWTH = 4;           // village growth pace (newcomers, building speed). Day length, seasons, hunger, raids are NOT scaled.
-export const TUNE = { raidFirst: 12, gapMul: 0.6, sizeMul: 2, sizeCap: 24, capOff: true, raiderHp: 60, dmgMul: 2.5, fearGate: 2, minRaid: 0, overPop: 6, overDay: 12 };
+export const TUNE = { raidFirst: 12, gapMul: 0.6, sizeMul: 2, sizeCap: 24, capOff: true, raiderHp: 60, dmgMul: 2.5, fearGate: 2, minRaid: 0, overPop: 6, overDay: 12, over2Pop: 14, over2Day: 30 };
 export const DAY_SECONDS = 240;     // one game day at x1
 export const START_HOUR = 7;
 export const SEASON_DAYS = 8;
@@ -55,7 +55,7 @@ export const TIER_POP = [0, 8, 14, 20, 32, 48];
 export type ENode = { kind: 'tree' | 'rock' | 'bush'; x: number; z: number; v: number; ex: boolean; take: number; f: number; by: number; t: TNode };
 export const ROCK_MAX = 18, BUSH_MAX = 4, TREE_WOOD = 8;
 export type Grave = { n: number; d: number; x: number; z: number };
-export type SaveData = { over?: boolean; bonds?: number[]; graves?: Grave[]; wdone?: number[]; chron?: Chron[]; cf?: string[]; game?: number; herd?: number; coin?: number; rep?: number; quest?: { k: string; end: number; goal: number } | null; qNext?: number; qN?: number; drill?: number; fort?: number; hunted?: number; nextPlague?: number; nextAid?: number; nextDis?: number; eco?: number[]; ecoX?: number[]; v: 2; tierMax?: number; nextVisit?: number; seed: number; simTime: number; name: string; res: Res; residents: Resident[]; buildings: Bld[]; nextB: number; influence?: number; policy?: Policy; cd?: { a6: number; a8: number }; marks?: Mark[]; auto?: Auto; festival?: number; raidNext?: number; damaged?: number; fear?: number; traffic?: number[]; works?: number; nextWork?: number; nextFeast?: number };
+export type SaveData = { over?: boolean; bonds?: number[]; graves?: Grave[]; wdone?: number[]; chron?: Chron[]; cf?: string[]; game?: number; herd?: number; coin?: number; rep?: number; qTavern?: number; quest?: { k: string; end: number; goal: number } | null; qNext?: number; qN?: number; drill?: number; fort?: number; hunted?: number; nextPlague?: number; nextAid?: number; nextDis?: number; eco?: number[]; ecoX?: number[]; v: 2; tierMax?: number; nextVisit?: number; seed: number; simTime: number; name: string; res: Res; residents: Resident[]; buildings: Bld[]; nextB: number; influence?: number; policy?: Policy; cd?: { a6: number; a8: number }; marks?: Mark[]; auto?: Auto; festival?: number; raidNext?: number; damaged?: number; fear?: number; traffic?: number[]; works?: number; nextWork?: number; nextFeast?: number };
 export type Chron = { d: number; k: string; a?: number; b?: number };
 export type SimEvent = { t: number; key: string; kind?: BuildingKind };
 
@@ -81,6 +81,7 @@ export class Sim {
   auto: Auto = { a6: false, a8: false, d1: false, d8: false, d4: false }; private autoT = 0;
   marks: Mark[] = [];
   raid: Raid = { stage: 'none', t: 0, raiders: [], size: 0 }; nextRaid = TUNE.raidFirst * DAY_SECONDS; damaged = 0; fear = 0; repT = 0; nextRid = 1; nextMigrant = 1 * DAY_SECONDS; cd = { a6: -99, a8: -99 }; festival = 0; works = 0; nextWork = 0; nextFeast = 0; blight = 0; nextCrisis = 4 * DAY_SECONDS; tierMax = 0; nextVisit = 4 * DAY_SECONDS;
+  smithN = 0; qTavern = 0;
   quest: { k: string; end: number; goal: number } | null = null; qNext = 10; qN = 0; private qDay = 0;
   fires: { x: number; z: number; t: number }[] = []; merc = 0; drill = 0; fort = 0; rep = 50; repHi = false; repLo = false; coin = 0; herd = 0; game = 8; hunted = 0; nextAid = 0; drought = 0; cold = 0; nextDisaster = 22 * DAY_SECONDS; nextPlague = 16 * DAY_SECONDS; plagueDeaths = 0; eco: ENode[] = []; private ecoT = 0; private ecoDay = 0; treeBase = 1; forestFrac = 1;
   rng: Rng; private acc = 0; name: string; private nextB = 1; private decideT = 0;
@@ -371,7 +372,7 @@ export class Sim {
         const dd = Math.hypot(r.x - rd.x, r.z - rd.z);
         if (dd < 1.9) {
           const dmg = (r.role === 'guard' ? 11 : this.combatant(r) ? 5 : 0) * (this.trait(r) === 4 ? 1.3 : 1);
-          rd.hp -= dmg * (1 + this.policy.alert * 0.15) * (1 + 0.4 * this.drill) * (this.merc > 0 ? 1.5 : 1) * TICK;
+          rd.hp -= dmg * (1 + this.policy.alert * 0.15) * (1 + 0.4 * this.drill) * (this.merc > 0 ? 1.5 : 1) * (this.smithN > 0 ? 1.1 : 1) * TICK;
           if (rd.state === 'in' || dmg > 0) { r.hp -= 5 * TUNE.dmgMul * (1 - 0.25 * this.drill) * (1 - 0.2 * this.fort) * TICK; if (r.hp <= 0 && this.raidDeaths >= this.raidDeathCap()) r.hp = 6; // damage cap: early raids claim at most two lives, later ones more
           if (r.hp <= 0) { this.raidDeaths++; this.rep = Math.max(0, this.rep - 3); r.gone = true; this.release(r); this.log('died'); this.story('died', r.nameIdx); this.bury(r); this.fear += 1; this.assignHomes(); } }
         }
@@ -534,13 +535,14 @@ export class Sim {
   }
   private specEffects() {
     const n = (k: Role) => this.alive.filter((r) => r.role === k && r.visitUntil === undefined).length;
-    const R = this.res;
+    const R = this.res; this.smithN = n('smith');
+    if (n('bard') && n('brewer') && this.gameDay >= this.qTavern) { this.qTavern = this.gameDay + 10; for (const r of this.alive) r.mood = Math.min(100, r.mood + 8); this.story('tavernNight', undefined, undefined); this.log('festival'); }
     R.food += 0.6 * n('hunter') + 0.6 * n('fisher') + 0.4 * n('herder'); R.wood += 0.8 * n('woodcutter'); R.stone += 0.6 * n('miner'); R.tools += 0.4 * n('smith');
     this.coin += 0.5 * n('brewer') + 0.6 * n('weaver');
     const mood = 0.5 * n('bard') + 0.8 * Math.min(1, n('priest')) + 0.3 * n('teacher') + 0.4 * n('brewer');
     if (mood > 0) for (const r of this.alive) r.mood = Math.min(100, r.mood + mood);
     if (n('priest')) this.rep = Math.min(100, this.rep + 0.15);
-    for (let i = 0; i < n('healer'); i++) { const sk = this.alive.find((r) => r.sick); if (sk) sk.sick = Math.max(0, (sk.sick ?? 0) - 2); }
+    for (let i = 0; i < n('healer'); i++) { const sk = this.alive.find((r) => r.sick); if (sk) { const v = (sk.sick ?? 0) - 2; if (v <= 0) { sk.sick = undefined; sk.imm = this.gameDay + 50; } else sk.sick = v; } }
   }
   private questTick() {
     const d = this.gameDay; if (d === this.qDay) return; this.qDay = d;
@@ -562,7 +564,7 @@ export class Sim {
   private step() {
     if (this.over) return;
     this.questTick();
-    if (this.gameDay > TUNE.overDay && this.alive.filter((r) => r.visitUntil === undefined).length < TUNE.overPop) { this.over = true; this.story('over', undefined, this.gameDay, 'over'); return; }
+    if (this.gameDay > TUNE.overDay && (this.alive.filter((r) => r.visitUntil === undefined).length < TUNE.overPop || (this.gameDay > TUNE.over2Day && this.alive.filter((r) => r.visitUntil === undefined).length < TUNE.over2Pop))) { this.over = true; this.story('over', undefined, this.gameDay, 'over'); return; }
     this.time += TICK;
     for (const r of this.residents) if (!r.gone) this.stepResident(r);
     if (this.time >= this.nextCrisis) {
@@ -931,9 +933,9 @@ export class Sim {
     }
     return path.length >= 2 ? path : null;
   }
-  save(): SaveData { return { v: 2, seed: this.seed, simTime: this.time, name: this.name, res: this.res, residents: this.residents, buildings: this.buildings, nextB: this.nextB, influence: this.influence, policy: this.policy, cd: this.cd, marks: this.marks, auto: this.auto, festival: this.festival, raidNext: this.nextRaid, damaged: this.damaged, fear: this.fear, tierMax: this.tierMax, chron: this.chron, cf: [...this.cflags], nextVisit: this.nextVisit, eco: this.eco.map((n) => n.v), ecoX: this.eco.map((n) => (n.ex ? 1 : 0)), game: this.game, herd: this.herd, coin: this.coin, rep: this.rep, quest: this.quest, qNext: this.qNext, qN: this.qN, drill: this.drill, fort: this.fort, hunted: this.hunted, nextPlague: this.nextPlague, nextAid: this.nextAid, nextDis: this.nextDisaster, works: this.works, nextWork: this.nextWork, nextFeast: this.nextFeast, traffic: [...this.traffic].map((v) => Math.round(v * 10) / 10), bonds: [...this.bonds].flatMap(([k, v]) => [k, Math.round(v)]), graves: this.graves, wdone: [...this.wdone], over: this.over }; }
+  save(): SaveData { return { v: 2, seed: this.seed, simTime: this.time, name: this.name, res: this.res, residents: this.residents, buildings: this.buildings, nextB: this.nextB, influence: this.influence, policy: this.policy, cd: this.cd, marks: this.marks, auto: this.auto, festival: this.festival, raidNext: this.nextRaid, damaged: this.damaged, fear: this.fear, tierMax: this.tierMax, chron: this.chron, cf: [...this.cflags], nextVisit: this.nextVisit, eco: this.eco.map((n) => n.v), ecoX: this.eco.map((n) => (n.ex ? 1 : 0)), game: this.game, herd: this.herd, coin: this.coin, rep: this.rep, qTavern: this.qTavern, quest: this.quest, qNext: this.qNext, qN: this.qN, drill: this.drill, fort: this.fort, hunted: this.hunted, nextPlague: this.nextPlague, nextAid: this.nextAid, nextDis: this.nextDisaster, works: this.works, nextWork: this.nextWork, nextFeast: this.nextFeast, traffic: [...this.traffic].map((v) => Math.round(v * 10) / 10), bonds: [...this.bonds].flatMap(([k, v]) => [k, Math.round(v)]), graves: this.graves, wdone: [...this.wdone], over: this.over }; }
   load(d: SaveData) {
-    this.res = d.res; this.residents = d.residents; this.buildings = d.buildings; this.nextB = d.nextB; this.time = d.simTime; if (d.influence !== undefined) this.influence = d.influence; if (d.policy) this.policy = { ...DEFAULT_POLICY(), ...d.policy }; if (d.cd) this.cd = d.cd; this.festival = d.festival ?? 0; this.nextAid = d.nextAid ?? 0; this.nextDisaster = d.nextDis ?? this.time + 15 * DAY_SECONDS; this.nextPlague = d.nextPlague ?? this.time + 12 * DAY_SECONDS; this.game = d.game ?? 8; this.herd = d.herd ?? 0; this.coin = d.coin ?? 0; this.rep = d.rep ?? 50; this.quest = d.quest ?? null; this.qNext = d.qNext ?? this.gameDay + 8; this.qN = d.qN ?? 0; this.drill = d.drill ?? 0; this.fort = d.fort ?? 0; this.hunted = d.hunted ?? 0; this.works = d.works ?? 0; this.nextWork = d.nextWork ?? 0; this.nextFeast = d.nextFeast ?? 0; if (d.auto) this.auto = d.auto; this.marks = d.marks ?? []; if (d.raidNext) this.nextRaid = d.raidNext; this.damaged = d.damaged ?? 0; this.fear = d.fear ?? 0; this.tierMax = d.tierMax ?? 0; if (d.eco && d.eco.length === this.eco.length) { this.eco.forEach((n, i) => { n.v = d.eco![i]; n.ex = !!d.ecoX?.[i]; n.by = -1; n.take = 0; this.ecoShow(n, true); }); } for (const r of this.residents) r.node = undefined; if (d.chron) { this.chron = d.chron; this.cflags = new Set(d.cf ?? []); } this.nextVisit = d.nextVisit ?? this.time + 4 * DAY_SECONDS; this.policy = Object.assign({ alert: 1, evac: false, protect: null }, this.policy) as Policy;
+    this.res = d.res; this.residents = d.residents; this.buildings = d.buildings; this.nextB = d.nextB; this.time = d.simTime; if (d.influence !== undefined) this.influence = d.influence; if (d.policy) this.policy = { ...DEFAULT_POLICY(), ...d.policy }; if (d.cd) this.cd = d.cd; this.festival = d.festival ?? 0; this.nextAid = d.nextAid ?? 0; this.nextDisaster = d.nextDis ?? this.time + 15 * DAY_SECONDS; this.nextPlague = d.nextPlague ?? this.time + 12 * DAY_SECONDS; this.game = d.game ?? 8; this.herd = d.herd ?? 0; this.coin = d.coin ?? 0; this.rep = d.rep ?? 50; this.qTavern = d.qTavern ?? 0; this.quest = d.quest ?? null; this.qNext = d.qNext ?? this.gameDay + 8; this.qN = d.qN ?? 0; this.drill = d.drill ?? 0; this.fort = d.fort ?? 0; this.hunted = d.hunted ?? 0; this.works = d.works ?? 0; this.nextWork = d.nextWork ?? 0; this.nextFeast = d.nextFeast ?? 0; if (d.auto) this.auto = d.auto; this.marks = d.marks ?? []; if (d.raidNext) this.nextRaid = d.raidNext; this.damaged = d.damaged ?? 0; this.fear = d.fear ?? 0; this.tierMax = d.tierMax ?? 0; if (d.eco && d.eco.length === this.eco.length) { this.eco.forEach((n, i) => { n.v = d.eco![i]; n.ex = !!d.ecoX?.[i]; n.by = -1; n.take = 0; this.ecoShow(n, true); }); } for (const r of this.residents) r.node = undefined; if (d.chron) { this.chron = d.chron; this.cflags = new Set(d.cf ?? []); } this.nextVisit = d.nextVisit ?? this.time + 4 * DAY_SECONDS; this.policy = Object.assign({ alert: 1, evac: false, protect: null }, this.policy) as Policy;
     this.bonds = new Map(); if (d.bonds) for (let i = 0; i + 1 < d.bonds.length; i += 2) this.bonds.set(d.bonds[i], d.bonds[i + 1]); this.graves = d.graves ?? []; this.wdone = new Set(d.wdone ?? []); this.storyDay = this.gameDay; this.over = !!d.over;
     if (d.traffic && d.traffic.length === 44 * 44) this.traffic = Float32Array.from(d.traffic); else { this.traffic = new Float32Array(44 * 44); this.bootstrapTraffic(); }
     this.rng = makeRng(this.seed ^ Math.floor(this.time * 10)); this.moodBoost = this.boost();

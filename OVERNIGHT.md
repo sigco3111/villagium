@@ -67,3 +67,9 @@ Mercenaries: 200 coin, during a raid, hit raiders x1.5 for that raid; delegate h
 ## R2-F specialist jobs (13 new)
 - hunter, woodcutter, miner, fisher, herder (no/farm need), smith (smithy), priest (chapel), healer (well), innkeeper (tavern), bard (tavern, pop 18), weaver (market), scout (tower, +10s raid warning each), teacher (8 houses, children grow up at 32 days). Villagers are promoted daily without rng, always leaving 3 villagers. Each has a small daily effect (specEffects in sim.ts), its own coat colour and hat, and an emoji label in the resident panel and dashboard.
 - Soaks: no-intervention over at 22-29 days on 6/6 seeds; delegate 300 days alive on seeds 3 (pop 41) and 4 (pop 76).
+
+## R3-1 verification, dashboard, job interactions
+- Delegate 300 days alive on all 6 seeds (pop 45/78/60/39/48/90 at various builds). Manual proxy (auto upgrades and mercs but no delegate) pop 72-85 at 60-120 days, coin piles up (5-8k): needs sinks (caravans).
+- New over rule: after day 30, fewer than 14 residents ends the story (seeds 7 and 10 lingered at pop 8-11). No-intervention over at 22-31 days on 10/10 seeds.
+- Dashboard: goal progress bar, threats (fear, next raid, upgrades), economy (rep bar, coin, tools, influence, market prices), wider job labels.
+- Job interactions: smith +10% guard damage, healer cures, bard + innkeeper hold a tavern night every 10 days (+8 mood, chronicle).
