@@ -17,7 +17,7 @@ import { FOOTPRINT, KINDS, makeBuilding } from './gfx/buildings';
 import { Sim, SaveData, DAY_SECONDS, Bld, Focus, INF_CAP, NB_INFO } from './sim/sim';
 import { dashHTML, buildingHTML, residentExtra } from './dash';
 import { CATEGORIES, categoryNames, chronCategory, chronLine, type Category } from './chronicle';
-import { TABS, TREND_RANGES, tabBar, dashTab, drawDashCharts, trendControls, type Tab, type TrendRange } from './dashx';
+import { TABS, TREND_RANGES, tabBar, dashTab, drawDashCharts, trendControls, trendCsv, type Tab, type TrendRange } from './dashx';
 import { Life } from './gfx/life';
 import { Lang, NAMES, ROLE_LABEL, t } from './i18n';
 
@@ -453,6 +453,10 @@ window.addEventListener('pointercancel', endDashPress);
 const trendTabs: readonly Tab[] = ['pop', 'res', 'dip', 'eco', 'stat'];
 $('dash').onclick = (ev) => {
   const el = ev.target as HTMLElement;
+  if (el.closest('button[data-export=csv]') && sim.hist.length) {
+    downloadFile(trendCsv(sim.hist, lang), 'text/csv;charset=utf-8', `villagium-daily-stats-day${sim.gameDay}.csv`);
+    return;
+  }
   const tab = el.closest<HTMLButtonElement>('button[data-tab]')?.dataset.tab as Tab | undefined;
   if (tab && TABS.includes(tab)) { dashTabId = tab; $('dash').querySelector('.dash-body')?.scrollTo(0, 0); renderDash(true); }
   const range = Number(el.closest<HTMLButtonElement>('button[data-range]')?.dataset.range) as TrendRange;
@@ -574,8 +578,13 @@ function exportBook() {
   const head = k ? [`${sim.name} 연대기`, `${sim.gameDay}일째 · 인구 ${al.length} · 평판 ${Math.round(sim.rep)} · 금화 ${Math.round(sim.coin)}`, `직업: ${Object.entries(roles).map(([r, n]) => `${(ROLE_LABEL.ko as Record<string, string>)[r] ?? r} ${n}`).join(', ')}`, `이웃: ${NB_INFO.map((n, i) => `${n.ko}(${n.tko}) ${Math.round(sim.nb[i])}`).join(', ')}`]
     : [`${sim.name} Chronicle`, `Day ${sim.gameDay} · pop ${al.length} · rep ${Math.round(sim.rep)} · coin ${Math.round(sim.coin)}`, `Jobs: ${Object.entries(roles).map(([r, n]) => `${(ROLE_LABEL.en as Record<string, string>)[r] ?? r} ${n}`).join(', ')}`, `Neighbours: ${NB_INFO.map((n, i) => `${n.en} (${n.ten}) ${Math.round(sim.nb[i])}`).join(', ')}`];
   const body = sim.chron.map((c) => `${k ? c.d + '일' : 'Day ' + c.d}  ${chronLine(c, lang)}`);
-  const blob = new Blob([head.join('\n') + '\n\n' + body.join('\n') + '\n'], { type: 'text/plain;charset=utf-8' });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `villagium-chronicle-day${sim.gameDay}.txt`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  downloadFile(head.join('\n') + '\n\n' + body.join('\n') + '\n', 'text/plain;charset=utf-8', `villagium-chronicle-day${sim.gameDay}.txt`);
+}
+function downloadFile(data: string, type: string, filename: string) {
+  const a = document.createElement('a');
+  const url = URL.createObjectURL(new Blob([data], { type }));
+  a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 function renderChron(force = false) {
   const el = $('chron'), d = t(lang);

@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { Sim, DAY_SECONDS, type SaveData } from '../src/sim/sim';
 import { Terrain } from '../src/gfx/terrain';
 import { chronCategory, chronLine } from '../src/chronicle';
-import { dashTab, TABS, trendRows } from '../src/dashx';
+import { dashTab, TABS, trendRows, trendCsv } from '../src/dashx';
 
 const s = new Sim(new Terrain(1), 1, 'Dashboard test');
 const historic = JSON.parse(JSON.stringify(s.save())) as SaveData;
@@ -53,3 +53,10 @@ assert.equal(trendRows(s.hist, 360).length, s.hist.length);
 const buildings = dashTab(resumed, 'ko', 'bld', {fem: () => undefined});
 assert.match(buildings, /개별 완공 건물/);
 for (const b of resumed.buildings) assert.match(buildings, new RegExp(`data-bld="${b.id}"`));
+
+const csv = trendCsv(resumed.hist, 'ko');
+assert.ok(csv.startsWith('\ufeff"게임 일차","인구"'));
+const csvLines = csv.trimEnd().split('\r\n');
+assert.equal(csvLines.length, resumed.hist.length + 1);
+assert.equal(csvLines[1], resumed.hist[0].join(','));
+assert.match(dashTab(old, 'en', 'stat', {fem: () => undefined}), /data-export="csv" disabled/);

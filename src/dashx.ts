@@ -15,6 +15,15 @@ export function trendRows(history: number[][], days: TrendRange) {
   const last = history[history.length - 1];
   return last ? history.filter((r) => r[0] > last[0] - days) : [];
 }
+/** Numeric rows only; field order matches Sim.hist, without making up missing dates. */
+export function trendCsv(history: number[][], lang: Lang): string {
+  const neighbor = NB_INFO.map((n) => lang === 'ko' ? `${n.ko} 우호도` : `${n.en} goodwill`);
+  const headers = lang === 'ko'
+    ? ['게임 일차', '인구', '식량', '목재', '석재', '도구', '금화', '평판', '평균 기분', ...neighbor, '누적 출생', '누적 사망', '가축', '사슴']
+    : ['Game day', 'Population', 'Food', 'Wood', 'Stone', 'Tools', 'Coin', 'Reputation', 'Average mood', ...neighbor, 'Recorded births', 'Recorded deaths', 'Herd', 'Deer'];
+  const quoted = headers.map((h) => `"${h.replace(/"/g, '""')}"`).join(',');
+  return '\ufeff' + [quoted, ...history.map((r) => headers.map((_, i) => Number.isFinite(r[i]) ? String(r[i]) : '').join(',')), ''].join('\r\n');
+}
 const chart = (id: string, series: string, legend: [string, string][]) => `<canvas class="dcx" data-chart="${id}" data-series="${series}" width="320" height="110" aria-hidden="true"></canvas><div class="dcx-summary"></div><div class="legend">${legend.map(([c, n]) => `<span style="color:${c}">■ ${n}</span>`).join('')}</div>`;
 export const trendControls = (lang: Lang, range: TrendRange) => `<div class="trend-ranges" role="group" aria-label="${lang === 'ko' ? '추이 기간' : 'Trend window'}"><span>${lang === 'ko' ? '추이 기간' : 'Trend window'}</span>${TREND_RANGES.map((n) => `<button data-range="${n}" aria-pressed="${n === range}">${n}${lang === 'ko' ? '일' : 'd'}</button>`).join('')}</div>`;
 const moodCol = (v: number) => (v > 60 ? '#7ab36a' : v > 35 ? '#c8a050' : '#c8625a');
@@ -134,7 +143,8 @@ export function dashTab(sim: Sim, lang: Lang, tab: Tab, ui: Ui): string {
       `<h4>${L('누적', 'Totals')}</h4>` + row(L('태어남', 'Born'), String(st.born)) + row(L('사망', 'Deaths'), String(st.died)) + row(L('떠남', 'Left'), String(st.left)) + row(L('완공한 건물', 'Buildings finished'), String(st.built)) +
       row(L('습격(막음/피해)', 'Raids (held/lost)'), `${won + lost} (${won}/${lost})`) + row(L('목표(달성/실패)', 'Goals (done/missed)'), `${ev.questOk ?? 0}/${ev.questNo ?? 0}`) +
       `<h4>${L('사건 횟수', 'Event counts')}</h4>` + chips(Object.entries({ fire: L('화재', 'Fire'), drought: L('가뭄', 'Drought'), cold: L('혹한', 'Cold'), plague: L('역병', 'Plague'), blight: L('병충해', 'Blight'), merc: L('용병', 'Mercs'), gift: L('선물', 'Gifts'), feast: L('잔치', 'Feasts'), drill: L('훈련', 'Drills'), fort: L('방책', 'Forts'), migrant: L('이주민', 'Migrants'), tierUp: L('단계 상승', 'Tier ups') }).map(([key, nm]) => `${nm} ${ev[key] ?? 0}`)) +
-      since + `<h4>${L('평균 기분 추이', 'Average mood over time')}</h4>` + chart('stat', '8:#c8a050', [['#c8a050', L('평균 기분', 'Mood')]]);
+      since + `<h4>${L('평균 기분 추이', 'Average mood over time')}</h4>` + chart('stat', '8:#c8a050', [['#c8a050', L('평균 기분', 'Mood')]]) +
+      `<h4>${L('기록 다운로드', 'Download records')}</h4><button type="button" class="dash-export" data-export="csv" ${H.length ? '' : 'disabled'}>${L('일별 통계 CSV 다운로드', 'Download daily statistics CSV')}</button><div class="hint">${H.length ? L(`선택 기간과 무관하게 일별 기록 전체(${H.length}행, 최대 360일)를 저장합니다.`, `Exports all ${H.length} saved daily samples (up to 360), regardless of selected range.`) : L('하루가 지나면 다운로드할 수 있습니다.', 'Available after the first daily sample.')}</div>`;
   }
   return '';
 }
