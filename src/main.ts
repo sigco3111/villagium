@@ -492,14 +492,14 @@ $('dash').onclick = (ev) => {
   const bld = sim.bld(Number(el.closest<HTMLButtonElement>('button[data-bld]')?.dataset.bld));
   if (bld) {
     selB = bld.id; selected = -1; follow = false;
-    if (window.matchMedia('(max-width: 520px)').matches) { dashOpen = false; renderDash(true); }
+    if (!wide()) { dashOpen = false; renderDash(true); }
     renderPanel();
     return;
   }
   const id = Number(el.closest<HTMLButtonElement>('button[data-res]')?.dataset.res);
   if (Number.isInteger(id) && sim.residents[id] && !sim.residents[id].gone) {
     selected = id; selB = -1; follow = false;
-    if (window.matchMedia('(max-width: 520px)').matches) { dashOpen = false; renderDash(true); }
+    if (!wide()) { dashOpen = false; renderDash(true); }
     renderPanel();
   }
 };
@@ -533,7 +533,14 @@ function renderDash(force = false) {
   panel.scrollTop = scroll;
   drawDashCharts(panel, sim, lang, dashRange);
 }
-const wide = () => window.matchMedia('(min-width: 900px)').matches; // PC: status and chronicle panels can both be open
+const panelLayout = window.matchMedia('(min-width: 900px)');
+const wide = () => panelLayout.matches;
+panelLayout.addEventListener('change', () => {
+  if (wide()) return;
+  if (dashOpen) { chronOpen = false; ivOpen = false; }
+  else if (chronOpen) ivOpen = false;
+  renderDash(true); renderChron(true); renderIv(true);
+}); // PC: status and chronicle panels can both be open
 $('btn-dash').onclick = () => { dashOpen = !dashOpen; if (dashOpen) { if (!wide()) { chronOpen = false; ivOpen = false; } renderIv(true); renderChron(true); } renderDash(true); };
 let ivTab: 'peace' | 'def' | 'auto' = 'peace';
 const TABN = { ko: { peace: '평시', def: '방어', auto: '자동' }, en: { peace: 'Calm', def: 'Defense', auto: 'Auto' } } as Record<string, Record<string, string>>;
@@ -612,7 +619,7 @@ chronRoot.onclick = (e) => {
   if (filter && CATEGORIES.includes(filter)) { chronFilter = filter; chronRoot.querySelector('.chron-list')?.scrollTo(0, 0); renderChron(true); }
   if (target.closest('[data-book]')) exportBook();
   const rid = target.closest<HTMLButtonElement>('button[data-go]')?.dataset.go;
-  if (rid !== undefined && sim.residents[Number(rid)] && !sim.residents[Number(rid)].gone) { selected = Number(rid); selB = -1; follow = true; if (window.matchMedia('(max-width: 520px)').matches) { chronOpen = false; renderChron(true); } renderPanel(); }
+  if (rid !== undefined && sim.residents[Number(rid)] && !sim.residents[Number(rid)].gone) { selected = Number(rid); selB = -1; follow = true; if (!wide()) { chronOpen = false; renderChron(true); } renderPanel(); }
 };
 function exportBook() {
   const k = lang === 'ko', al = sim.alive.filter((r) => r.visitUntil === undefined), roles: Record<string, number> = {}; al.forEach((r) => { roles[r.role] = (roles[r.role] ?? 0) + 1; });
