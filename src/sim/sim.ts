@@ -5,7 +5,7 @@ import { BuildingKind } from '../gfx/buildings';
 
 export const TICK = 0.1;            // fixed sim step (seconds)
 export const GROWTH = 4;           // village growth pace (newcomers, building speed). Day length, seasons, hunger, raids are NOT scaled.
-export const TUNE = { raidFirst: 12, gapMul: 0.6, sizeMul: 2, sizeCap: 24, capOff: true, raiderHp: 60, dmgMul: 2.5, fearGate: 2, minRaid: 0, overPop: 6, overDay: 12, over2Pop: 14, over2Day: 30 };
+export const TUNE = { raidFirst: 12, gapMul: 0.6, sizeMul: 2, sizeCap: 24, capOff: true, raiderHp: 60, dmgMul: 2.5, fearGate: 2, minRaid: 0, overPop: 6, overDay: 12, over2Pop: 0, over2Day: 30, escRate: 0.12, escMax: 1.3, escDay: 18 };
 export const DAY_SECONDS = 240;     // one game day at x1
 export const START_HOUR = 7;
 export const SEASON_DAYS = 8;
@@ -81,6 +81,8 @@ export class Sim {
   auto: Auto = { a6: false, a8: false, d1: false, d8: false, d4: false }; private autoT = 0;
   marks: Mark[] = [];
   raid: Raid = { stage: 'none', t: 0, raiders: [], size: 0 }; nextRaid = TUNE.raidFirst * DAY_SECONDS; damaged = 0; fear = 0; repT = 0; nextRid = 1; nextMigrant = 1 * DAY_SECONDS; cd = { a6: -99, a8: -99 }; festival = 0; works = 0; nextWork = 0; nextFeast = 0; blight = 0; nextCrisis = 4 * DAY_SECONDS; tierMax = 0; nextVisit = 4 * DAY_SECONDS;
+  /** raids ramp up the longer the story runs (saturating), so a village that holds on is pressed harder */
+  esc() { return Math.min(TUNE.escMax, Math.max(0, this.gameDay - TUNE.escDay) * TUNE.escRate) * Math.max(0.35, 1 - 0.12 * (this.drill + this.fort)); }
   smithN = 0; qTavern = 0;
   quest: { k: string; end: number; goal: number } | null = null; qNext = 10; qN = 0; private qDay = 0;
   fires: { x: number; z: number; t: number }[] = []; merc = 0; drill = 0; fort = 0; rep = 50; repHi = false; repLo = false; coin = 0; herd = 0; game = 8; hunted = 0; nextAid = 0; drought = 0; cold = 0; nextDisaster = 22 * DAY_SECONDS; nextPlague = 16 * DAY_SECONDS; plagueDeaths = 0; eco: ENode[] = []; private ecoT = 0; private ecoDay = 0; treeBase = 1; forestFrac = 1;
@@ -268,13 +270,13 @@ export class Sim {
   /** I5: guard drill (3 levels): guards hit harder, everyone takes less damage in a fight */
   trainGuard(auto = false): boolean {
     const L = this.drill + 1, cs = 40 * L, cw = 20 * L;
-    if (this.drill >= 3 || (!auto && this.influence < DRILL_COST) || this.res.stone < cs || this.res.wood < cw) return false;
+    if (this.drill >= 5 || (!auto && this.influence < DRILL_COST) || this.res.stone < cs || this.res.wood < cw) return false;
     if (!auto) this.influence -= DRILL_COST; this.res.stone -= cs; this.res.wood -= cw; this.drill++; this.log('drill'); this.story('drill', undefined, this.drill); return true;
   }
   /** I6: palisade (3 levels): raiders slow down, watchtower arrows hit harder, less damage taken */
   buildFort(auto = false): boolean {
     const L = this.fort + 1, cw = 60 * L, cs = 30 * L;
-    if (this.fort >= 3 || (!auto && this.influence < FORT_COST) || this.res.stone < cs || this.res.wood < cw) return false;
+    if (this.fort >= 5 || (!auto && this.influence < FORT_COST) || this.res.stone < cs || this.res.wood < cw) return false;
     if (!auto) this.influence -= FORT_COST; this.res.stone -= cs; this.res.wood -= cw; this.fort++; this.log('fort'); this.story('fort', undefined, this.fort); return true;
   }
   /** hire sellswords with coin: for the current raid, guards and townsfolk hit raiders 50% harder */
@@ -323,7 +325,7 @@ export class Sim {
     if (R.stage === 'none') {
       if (this.time >= this.nextRaid && this.alive.length < TUNE.minRaid) this.nextRaid = this.time + DAY_SECONDS; // a tiny hamlet is not worth raiding yet
       else if (this.time >= this.nextRaid) {
-        R.stage = 'warn'; R.t = [30, 55, 85][this.policy.alert] + 10 * this.alive.filter((r) => r.role === 'scout').length; R.size = Math.max(1, Math.min(3 + Math.floor(this.gameDay / 4), 1 + Math.floor(this.alive.length / 3), 7 + Math.min(7, Math.floor(this.gameDay / 20)) + Math.floor(this.alive.length / 12))); if (this.gameDay >= 25 && this.rng.range(0, 1) < 0.2) R.size = Math.ceil(R.size * 1.5); R.size = Math.min(Math.ceil(R.size * TUNE.sizeMul), TUNE.sizeCap); { const h = (this.gameDay * 7 + this.seed * 3) % 10; R.kind = this.gameDay >= 15 && h < 3 ? 'thief' : this.gameDay >= 40 && h < 5 ? 'arson' : 'raid'; if (R.kind === 'thief') R.size = Math.max(2, Math.ceil(R.size * 0.6)); } this.raidDeaths = 0; // trials grow with the village; one raid in five is a big one this.log('raidWarn'); this.story('raidFirst', undefined, R.size, 'raidFirst');
+        R.stage = 'warn'; R.t = [30, 55, 85][this.policy.alert] + 10 * this.alive.filter((r) => r.role === 'scout').length; R.size = Math.max(1, Math.min(3 + Math.floor(this.gameDay / 4), 1 + Math.floor(this.alive.length / 3), 7 + Math.min(7, Math.floor(this.gameDay / 20)) + Math.floor(this.alive.length / 12))); if (this.gameDay >= 25 && this.rng.range(0, 1) < 0.2) R.size = Math.ceil(R.size * 1.5); R.size = Math.min(Math.ceil(R.size * TUNE.sizeMul * (1 + this.esc())), TUNE.sizeCap); { const h = (this.gameDay * 7 + this.seed * 3) % 10; R.kind = this.gameDay >= 15 && h < 3 ? 'thief' : this.gameDay >= 40 && h < 5 ? 'arson' : 'raid'; if (R.kind === 'thief') R.size = Math.max(2, Math.ceil(R.size * 0.6)); } this.raidDeaths = 0; // trials grow with the village; one raid in five is a big one this.log('raidWarn'); this.story('raidFirst', undefined, R.size, 'raidFirst');
         for (const r of this.alive) r.left = 0;
       }
       return;
@@ -373,7 +375,7 @@ export class Sim {
         if (dd < 1.9) {
           const dmg = (r.role === 'guard' ? 11 : this.combatant(r) ? 5 : 0) * (this.trait(r) === 4 ? 1.3 : 1);
           rd.hp -= dmg * (1 + this.policy.alert * 0.15) * (1 + 0.4 * this.drill) * (this.merc > 0 ? 1.5 : 1) * (this.smithN > 0 ? 1.1 : 1) * TICK;
-          if (rd.state === 'in' || dmg > 0) { r.hp -= 5 * TUNE.dmgMul * (1 - 0.25 * this.drill) * (1 - 0.2 * this.fort) * TICK; if (r.hp <= 0 && this.raidDeaths >= this.raidDeathCap()) r.hp = 6; // damage cap: early raids claim at most two lives, later ones more
+          if (rd.state === 'in' || dmg > 0) { r.hp -= 5 * TUNE.dmgMul * Math.max(0.3, 1 - 0.25 * this.drill) * Math.max(0.3, 1 - 0.2 * this.fort) * TICK; if (r.hp <= 0 && this.raidDeaths >= this.raidDeathCap()) r.hp = 6; // damage cap: early raids claim at most two lives, later ones more
           if (r.hp <= 0) { this.raidDeaths++; this.rep = Math.max(0, this.rep - 3); r.gone = true; this.release(r); this.log('died'); this.story('died', r.nameIdx); this.bury(r); this.fear += 1; this.assignHomes(); } }
         }
       }
@@ -393,7 +395,7 @@ export class Sim {
     if (!anyIn || R.raiders.length === 0) {
       const lost = this.damaged > 0; const nRaid = Math.max(1, R.size);
       R.stage = 'none'; R.raiders = []; this.policy.evac = false; this.merc = 0;
-      this.nextRaid = this.time + (this.gameDay >= 30 ? this.rng.range(5, 8) : this.rng.range(6, 9)) * TUNE.gapMul * DAY_SECONDS;
+      this.nextRaid = this.time + (this.gameDay >= 30 ? this.rng.range(5, 8) : this.rng.range(6, 9)) * TUNE.gapMul / (1 + 0.6 * this.esc()) * DAY_SECONDS;
       if (lost) { this.fear += 2; for (const r of this.alive) r.discontent = Math.min(99, r.discontent + 12 * Math.min(this.fear, 5) / 2); this.log('raidLoss'); this.story('raidLoss', undefined, nRaid); }
       else { for (const r of this.alive) r.mood = Math.min(100, r.mood + 12); this.log('raidWin'); this.rep = Math.min(100, this.rep + 4); this.story('raidWin', undefined, nRaid); const hurt = this.alive.filter((r) => r.hp !== undefined && r.hp < 100 && this.combatant(r)).sort((a, b) => (a.hp ?? 100) - (b.hp ?? 100))[0]; if (hurt) this.story('hero', hurt.nameIdx); }
       for (const r of this.alive) r.left = 0;

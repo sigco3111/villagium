@@ -73,3 +73,7 @@ Mercenaries: 200 coin, during a raid, hit raiders x1.5 for that raid; delegate h
 - New over rule: after day 30, fewer than 14 residents ends the story (seeds 7 and 10 lingered at pop 8-11). No-intervention over at 22-31 days on 10/10 seeds.
 - Dashboard: goal progress bar, threats (fear, next raid, upgrades), economy (rep bar, coin, tools, influence, market prices), wider job labels.
 - Job interactions: smith +10% guard damage, healer cures, bard + innkeeper hold a tavern night every 10 days (+8 mood, chronicle).
+
+## R3-1b raid escalation instead of an extra end rule
+- Removed the 'under 14 after day 30' rule (over2Pop 0). Raids now ramp up from day 18: esc = min(1.3, (day-18)*0.12), scaled down by defence (x max(0.35, 1-0.12*(drill+fort))). Raid size x(1+esc), raid gap /(1+0.6 esc). Drill and palisade go to 5 levels. Dashboard shows a threat level chip.
+- Soaks: no intervention over at 18-34 days on 12/12 seeds (22-26 typical, s5 34, s7 32). Delegate 300 days alive on seeds 1-7.
