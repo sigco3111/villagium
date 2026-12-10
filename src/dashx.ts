@@ -120,10 +120,22 @@ export function dashTab(sim: Sim, lang: Lang, tab: Tab, ui: Ui): string {
       `<h4>${L('피해 누적', 'Totals')}</h4>` + chips([`${L('역병 사망', 'Plague deaths')} ${sim.plagueDeaths}`, `${L('최고 공포', 'Peak fear')} ${st.peakFear}`, `${L('묘비', 'Graves')} ${sim.graves.length}`]);
   }
   if (tab === 'dip') {
-    const eff = [L('금화 +1, 식량 +0.5/일 (40+)', 'coin +1, food +0.5/day (40+)'), L('식량 +1.2/일 (40+), 기근 지원(55+)', 'food +1.2/day (40+), famine aid (55+)'), L('습격 때 용병 지원 (55+)', 'sellswords at a raid (55+)'), L('20 미만이면 약탈, 습격 +25%', 'below 20: raids you, bigger raids'), L('병자 회복, 기분 (40+)', 'heals, mood (40+)')];
+    const eff = [L('40 이상에서 하루 금화 +1 · 식량 +0.5', '40+: +1 coin and +0.5 food per day'), L('40 이상에서 하루 식량 +1.2 · 55 이상에서 기근 지원 가능', '40+: +1.2 food per day. 55+: possible famine aid'), L('철산 55 이상 또는 이웃 3곳이 각각 60 이상이면 습격 때 용병 지원', 'Ironhold 55+ or three neighbours at 60+ can send sellswords during a raid'), L('20 미만이면 약탈 위험과 습격 규모 +25%', 'Below 20: theft risk and 25% larger raids'), L('40 이상에서 환자 회복 지원 · 기분 +0.3/일', '40+: recovery aid and +0.3 mood per day')];
     const aid = Math.max(0, (sim.nbAid - sim.time) / DAY_SECONDS);
-    return `<h4>${L('이웃 5개 마을', 'Five neighbours')}</h4>` + NB_INFO.map((n, i) => bar(`${k ? n.ko : n.en}`, sim.nb[i], sim.nb[i] >= 55 ? '#7ab36a' : sim.nb[i] >= 20 ? '#c8a050' : '#c8625a', String(Math.round(sim.nb[i]))) + `<div class="why" style="margin:-2px 0 5px">${k ? n.tko : n.ten} · ${eff[i]}</div>`).join('') +
-      row(L('용병 지원 대기', 'Aid cooldown'), aid > 0 ? aid.toFixed(1) + dayU(k) : L('가능', 'ready')) + row(L('선물 비용', 'Gift cost'), `${GIFT_COST} ${L('금화', 'coin')}`) + row(L('보낸 선물', 'Gifts sent'), String(sim.stats.ev.gift ?? 0)) +
+    const relief = Math.max(0, sim.nbPleaAt - sim.gameDay);
+    const qualifyingAllies = sim.nb.filter((v) => v >= 60).length;
+    const aidEligible = sim.nb[2] >= 55 || qualifyingAllies >= 3;
+    const aidState = aid > 0 ? L(`대기 ${aid.toFixed(1)}일`, `Cooldown: ${aid.toFixed(1)}d`) : aidEligible ? L('조건 충족', 'Eligible') : L('우호도 조건 미충족', 'Goodwill too low');
+    const displayedTenths = (n: number) => Math.floor(n * 10 + 1e-8);
+    const progress = (n: number, threshold: number) => {
+      if (n >= threshold) return L('조건 충족', 'Threshold met');
+      const missing = (Math.max(1, threshold * 10 - displayedTenths(n)) / 10).toFixed(1);
+      return L(`${missing} 부족`, `Needs ${missing} more`);
+    };
+    const status = [progress(sim.nb[0], 40), progress(sim.nb[1], 40), aidState, sim.nb[3] < 20 ? `${L('주의', 'Risk')} · ${progress(sim.nb[3], 20)}` : L('약탈 위험 기준 해소', 'Above theft threshold'), progress(sim.nb[4], 40)];
+    const reliefState = sim.nb[1] < 55 ? progress(sim.nb[1], 55) : relief > 0 ? L(`대기 ${relief}일`, `Cooldown: ${relief}d`) : sim.res.food >= 30 ? L('식량 30 미만일 때 지원 가능', 'Requires fewer than 30 food') : L('지원 조건 충족 · 외교 이벤트 대기', 'Eligible at the next aid event');
+    return `<h4>${L('이웃 5개 마을', 'Five neighbours')}</h4>` + NB_INFO.map((n, i) => bar(`${k ? n.ko : n.en}`, sim.nb[i], sim.nb[i] >= 55 ? '#7ab36a' : sim.nb[i] >= 20 ? '#c8a050' : '#c8625a', (displayedTenths(sim.nb[i]) / 10).toFixed(1)) + `<div class="why dash-diplomat">${k ? n.tko : n.ten} · ${eff[i]}<strong>${status[i]}</strong></div>`).join('') +
+      row(L('용병 지원', 'Sellsword aid'), aidState) + row(L('우호도 60 이상 이웃', 'Neighbours at 60+'), `${qualifyingAllies}/5`) + row(L('강나루 기근 지원', 'Riverford famine aid'), reliefState) + row(L('선물 비용', 'Gift cost'), `${GIFT_COST} ${L('금화', 'coin')}`) + row(L('보낸 선물', 'Gifts sent'), String(sim.stats.ev.gift ?? 0)) +
       `<h4>${L('우호도 추이', 'Goodwill over time')}</h4>` + chart('nb', '9:#e8d27a,10:#8fcf6a,11:#c8625a,12:#d86a2a,13:#9a7ad8', NB_INFO.map((n, i) => [['#e8d27a', '#8fcf6a', '#c8625a', '#d86a2a', '#9a7ad8'][i], k ? n.ko : n.en] as [string, string]));
   }
   if (tab === 'eco') {

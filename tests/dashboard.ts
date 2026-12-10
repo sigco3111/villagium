@@ -64,3 +64,13 @@ assert.match(dashTab(old, 'en', 'stat', {fem: () => undefined}), /data-export="c
 const distressed = resumed.alive.find((r) => r.visitUntil === undefined)!;
 distressed.hunger = 91;
 assert.match(dashTab(resumed, 'en', 'pop', {fem: () => undefined}), new RegExp(`Hungry [0-9]+</b><div>.*?data-res="${distressed.id}"`));
+
+resumed.nb = [39.98, 54.2, 52, 19.98, 60];
+resumed.nbAid = 0;
+const dip = () => dashTab(resumed, 'en', 'dip', {fem: () => undefined});
+assert.match(dip(), /Goodwill too low/);
+assert.match(dip(), /Risk · Needs 0.1 more/);
+resumed.nb = [65, 61, 52, 21, 60];
+assert.match(dip(), /Sellsword aid<\/span><b>Eligible/);
+resumed.nbAid = resumed.time + DAY_SECONDS;
+assert.match(dip(), /Sellsword aid<\/span><b>Cooldown: 1.0d/);
