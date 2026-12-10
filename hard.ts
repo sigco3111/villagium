@@ -8,6 +8,6 @@ for (const seed of seedsS.split(',').map(Number)) {
   const sim = new Sim(new Terrain(seed), seed, 'h'); if (dg === '1') sim.setDelegate(true);
   const tpd = DAY_SECONDS / 0.1; let d = 1, end = -1; const trace: number[] = [];
   for (; d <= Number(maxD); d++) { for (let i = 0; i < tpd; i++) sim.advance(0.1, 1); if (d === 10 || d === 20 || d === 30) trace.push(sim.alive.length); if (sim.over) { end = d; break; } }
-  out.push(`s${seed}:${end > 0 ? 'over@' + end : 'alive@' + (d - 1) + ' pop' + sim.alive.length}[${trace.join('/')}]`);
+  out.push(`s${seed}:${end > 0 ? 'over@' + end : 'alive@' + (d - 1) + ' pop' + sim.alive.length + ' coin' + Math.round(sim.coin)}[${trace.join('/')}]`);
 }
 console.log(`dg=${dg} ${kv.join(' ')} ${out.join(' ')}`);

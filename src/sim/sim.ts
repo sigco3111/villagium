@@ -46,6 +46,7 @@ export type Auto = { a6: boolean; a8: boolean; d1: boolean; d8: boolean; d4: boo
 export type MarkKind = 'home' | 'work' | 'rest';
 export type Mark = { kind: MarkKind; x: number; z: number };
 export const A2_COST = 5;
+export const MERC_COST = 200;
 export const DRILL_COST = 20, FORT_COST = 20;
 export const D2_COST = 25, D4_COST = 15, D8_COST = 25;
 export const INF_CAP = 100;
@@ -80,7 +81,7 @@ export class Sim {
   auto: Auto = { a6: false, a8: false, d1: false, d8: false, d4: false }; private autoT = 0;
   marks: Mark[] = [];
   raid: Raid = { stage: 'none', t: 0, raiders: [], size: 0 }; nextRaid = TUNE.raidFirst * DAY_SECONDS; damaged = 0; fear = 0; repT = 0; nextRid = 1; nextMigrant = 1 * DAY_SECONDS; cd = { a6: -99, a8: -99 }; festival = 0; works = 0; nextWork = 0; nextFeast = 0; blight = 0; nextCrisis = 4 * DAY_SECONDS; tierMax = 0; nextVisit = 4 * DAY_SECONDS;
-  drill = 0; fort = 0; rep = 50; repHi = false; repLo = false; coin = 0; herd = 0; game = 8; hunted = 0; nextAid = 0; drought = 0; cold = 0; nextDisaster = 22 * DAY_SECONDS; nextPlague = 16 * DAY_SECONDS; plagueDeaths = 0; eco: ENode[] = []; private ecoT = 0; private ecoDay = 0; treeBase = 1; forestFrac = 1;
+  merc = 0; drill = 0; fort = 0; rep = 50; repHi = false; repLo = false; coin = 0; herd = 0; game = 8; hunted = 0; nextAid = 0; drought = 0; cold = 0; nextDisaster = 22 * DAY_SECONDS; nextPlague = 16 * DAY_SECONDS; plagueDeaths = 0; eco: ENode[] = []; private ecoT = 0; private ecoDay = 0; treeBase = 1; forestFrac = 1;
   rng: Rng; private acc = 0; name: string; private nextB = 1; private decideT = 0;
   /** path-grown roads: residents wear trails where they walk (44x44 grid, 1 unit cells, offset +22) */
   traffic = new Float32Array(44 * 44);
@@ -163,6 +164,7 @@ export class Sim {
   /** with a market the village sells stockpiles near the cap for coin and buys food or wood when low. Selling is worth 60%, buying costs 120% of the price. */
   stepTrade() {
     if (this.count('market') < 1) return;
+    this.coin += 0.8 * this.alive.filter((r) => r.role === 'merchant' && r.visitUntil === undefined).length;
     const cap = this.cap();
     for (const k of ['food', 'wood', 'stone'] as const) { if (this.res[k] > 0.85 * cap) { const n = this.res[k] - 0.7 * cap; this.res[k] -= n; this.coin += n * this.price(k) * 0.6 * (0.8 + this.rep / 250); } }
     if (this.coin >= 300 && this.festival <= 0 && this.time >= this.nextFeast) { this.coin -= 300; this.festival = 40; this.nextFeast = this.time + 12 * DAY_SECONDS; this.rep = Math.min(100, this.rep + 3); this.log('feast'); }
@@ -272,6 +274,11 @@ export class Sim {
     if (this.fort >= 3 || (!auto && this.influence < FORT_COST) || this.res.stone < cs || this.res.wood < cw) return false;
     if (!auto) this.influence -= FORT_COST; this.res.stone -= cs; this.res.wood -= cw; this.fort++; this.log('fort'); this.story('fort', undefined, this.fort); return true;
   }
+  /** hire sellswords with coin: for the current raid, guards and townsfolk hit raiders 50% harder */
+  hireMercs(): boolean {
+    if (this.merc > 0 || this.coin < MERC_COST || this.raid.stage === 'none') return false;
+    this.coin -= MERC_COST; this.merc = 1; this.log('merc'); this.story('merc'); return true;
+  }
   relief(): boolean {
     if (this.influence < A6_COST || this.cooldownLeft('a6') > 0 || this.res.food < 20) return false;
     this.influence -= A6_COST; this.cd.a6 = this.time / DAY_SECONDS;
@@ -362,7 +369,7 @@ export class Sim {
         const dd = Math.hypot(r.x - rd.x, r.z - rd.z);
         if (dd < 1.9) {
           const dmg = (r.role === 'guard' ? 11 : this.combatant(r) ? 5 : 0) * (this.trait(r) === 4 ? 1.3 : 1);
-          rd.hp -= dmg * (1 + this.policy.alert * 0.15) * (1 + 0.4 * this.drill) * TICK;
+          rd.hp -= dmg * (1 + this.policy.alert * 0.15) * (1 + 0.4 * this.drill) * (this.merc > 0 ? 1.5 : 1) * TICK;
           if (rd.state === 'in' || dmg > 0) { r.hp -= 5 * TUNE.dmgMul * (1 - 0.25 * this.drill) * (1 - 0.2 * this.fort) * TICK; if (r.hp <= 0 && this.raidDeaths >= this.raidDeathCap()) r.hp = 6; // damage cap: early raids claim at most two lives, later ones more
           if (r.hp <= 0) { this.raidDeaths++; this.rep = Math.max(0, this.rep - 3); r.gone = true; this.release(r); this.log('died'); this.story('died', r.nameIdx); this.bury(r); this.fear += 1; this.assignHomes(); } }
         }
@@ -382,7 +389,7 @@ export class Sim {
     R.raiders = R.raiders.filter((rd) => rd.hp > 0);
     if (!anyIn || R.raiders.length === 0) {
       const lost = this.damaged > 0; const nRaid = Math.max(1, R.size);
-      R.stage = 'none'; R.raiders = []; this.policy.evac = false;
+      R.stage = 'none'; R.raiders = []; this.policy.evac = false; this.merc = 0;
       this.nextRaid = this.time + (this.gameDay >= 30 ? this.rng.range(5, 8) : this.rng.range(6, 9)) * TUNE.gapMul * DAY_SECONDS;
       if (lost) { this.fear += 2; for (const r of this.alive) r.discontent = Math.min(99, r.discontent + 12 * Math.min(this.fear, 5) / 2); this.log('raidLoss'); this.story('raidLoss', undefined, nRaid); }
       else { for (const r of this.alive) r.mood = Math.min(100, r.mood + 12); this.log('raidWin'); this.rep = Math.min(100, this.rep + 4); this.story('raidWin', undefined, nRaid); const hurt = this.alive.filter((r) => r.hp !== undefined && r.hp < 100 && this.combatant(r)).sort((a, b) => (a.hp ?? 100) - (b.hp ?? 100))[0]; if (hurt) this.story('hero', hurt.nameIdx); }
@@ -410,6 +417,7 @@ export class Sim {
     this.delegateTick();
     const a = this.auto, al = this.alive;
     if (a.a6 && al.length && (al.filter((r) => r.discontent > 40 || r.hunger > 75).length >= Math.ceil(al.length / 3))) this.relief();
+    if (this.policy.delegate && this.raid.stage !== 'none') this.hireMercs();
     if (this.policy.delegate && this.raid.stage === 'none') { if (this.drill <= this.fort) this.trainGuard(true) || this.buildFort(true); else this.buildFort(true) || this.trainGuard(true); }
     if (a.a8 && this.avgMood < 55 && this.raid.stage === 'none') this.holdFestival();
     if (a.d8 && this.raid.stage === 'none' && (this.damaged > 0 || this.fear > 0)) this.recover();

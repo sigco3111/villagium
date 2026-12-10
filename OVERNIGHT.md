@@ -50,3 +50,6 @@ Bonded adult housemates have a child (6%/day check, needs pop<85% of cap, food>=
 
 ## R2-A balance + intervention (user 16:43)
 TUNE defaults: first raid day 12, gap x0.6, size x2 (cap 24), no raid death cap, raider hp 60, damage x2.5, migrants blocked while fear>=2 or rep<=30, raids even on tiny hamlets, game over when <6 residents after day 12. New: guard drill (3 levels) and palisade (3 levels), buttons in the intervention panel (20 influence + resources); delegate mode buys them automatically. hard.ts measures: no intervention over@21-28 on seeds 1-6 (limit 30); delegate alive 300d (pop 52/31 seeds 3,4; 75/49 seeds 1,2 with a harsher test config), 450d seeds 1,5 pop 73/81.
+
+## R2-B economy 2
+Mercenaries: 200 coin, during a raid, hit raiders x1.5 for that raid; delegate hires automatically, manual button in the intervention panel. Merchants earn 0.8 coin/day each with a market. hard.ts: no-intervention over@21-28 (6/6 seeds), delegate 300d seed3 pop 78, seed4 pop 66 (was 52/31).
