@@ -85,3 +85,6 @@ Mercenaries: 200 coin, during a raid, hit raiders x1.5 for that raid; delegate h
 ## R3-2b six villages (player + 5 neighbours)
 - Neighbours: Pinewood (trade: >=40 goodwill gives +1 coin, +0.5 food/day, trade event), Riverford (farming: +1.2 food/day, food aid when starving), Ironhold (warlike: >=55 sends sellswords at raids), Redcliff (hostile, starts 8: below 20 steals food and raids grow x1.25), Moonwood (scholars: heals, +mood). Diplomatic event every 9 days (plea for food, trade, raid). Gift buttons for all five, dashboard bars, delegate gifts to the lowest goodwill when coin >= 400.
 - Soaks: no intervention over at 17-38 days on 12 seeds (s7 and s10 at 38); delegate 300 days alive on seeds 1-7.
+
+## R3-4 chronicle book, raid warning vignette
+- Chronicle panel: export link downloads a .txt (title, day, pop, rep, coin, jobs, neighbour goodwill, then all chronicle lines). Raid warning/attack: pulsing red vignette on screen edges (body[data-raid]). Neighbour bar labels shortened. No sim change.

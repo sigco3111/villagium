@@ -92,3 +92,7 @@ body.raid-atk #vig { opacity: .7; animation: vp .9s ease-in-out infinite; }
 
 @media (min-width: 900px) { body.dash-open #chron { left: 360px; } }
 #btn-dash.on, #btn-chr.on, #btn-iv.on { background: var(--brass); color: #14181c; border-color: var(--brass); font-weight: 600; }
+
+body[data-raid='warn']::after, body[data-raid='attack']::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 5; box-shadow: inset 0 0 90px 10px rgba(200, 70, 50, .35); animation: raidPulse 1.6s ease-in-out infinite; }
+body[data-raid='attack']::after { box-shadow: inset 0 0 120px 24px rgba(220, 50, 40, .5); animation-duration: .9s; }
+@keyframes raidPulse { 0%, 100% { opacity: .55 } 50% { opacity: 1 } }

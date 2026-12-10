@@ -511,13 +511,22 @@ function chronLine(c: { d: number; k: string; a?: number; b?: number }): string 
   const kind = c.k.startsWith('built_') ? d.kinds[c.k.slice(6) as keyof typeof d.kinds] : '';
   return tpl.replace('{n}', c.a !== undefined && c.k !== 'season' ? NAMES[lang][c.a] : '').replace('{m}', c.b !== undefined && ['friend','rival','mourn'].includes(c.k) ? NAMES[lang][c.b] : '').replace('{b}', String(c.b ?? '')).replace('{t}', c.k === 'tierUp' ? d.tiers[c.b ?? 0] : '').replace('{s}', c.k === 'season' ? d.seasons[c.a ?? 0] : '').replace('{k}', kind);
 }
+function exportBook() {
+  const k = lang === 'ko', al = sim.alive.filter((r) => r.visitUntil === undefined), roles: Record<string, number> = {}; al.forEach((r) => { roles[r.role] = (roles[r.role] ?? 0) + 1; });
+  const head = k ? [`${sim.name} 연대기`, `${sim.gameDay}일째 · 인구 ${al.length} · 평판 ${Math.round(sim.rep)} · 금화 ${Math.round(sim.coin)}`, `직업: ${Object.entries(roles).map(([r, n]) => `${(ROLE_LABEL.ko as Record<string, string>)[r] ?? r} ${n}`).join(', ')}`, `이웃: ${NB_INFO.map((n, i) => `${n.ko}(${n.tko}) ${Math.round(sim.nb[i])}`).join(', ')}`]
+    : [`${sim.name} Chronicle`, `Day ${sim.gameDay} · pop ${al.length} · rep ${Math.round(sim.rep)} · coin ${Math.round(sim.coin)}`, `Jobs: ${Object.entries(roles).map(([r, n]) => `${(ROLE_LABEL.en as Record<string, string>)[r] ?? r} ${n}`).join(', ')}`, `Neighbours: ${NB_INFO.map((n, i) => `${n.en} (${n.ten}) ${Math.round(sim.nb[i])}`).join(', ')}`];
+  const body = sim.chron.map((c) => `${k ? c.d + '일' : 'Day ' + c.d}  ${chronLine(c)}`);
+  const blob = new Blob([head.join('\n') + '\n\n' + body.join('\n') + '\n'], { type: 'text/plain;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `villagium-chronicle-day${sim.gameDay}.txt`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
 function renderChron(force = false) {
   const el = $('chron'), d = t(lang);
   setBtn('btn-chr', `<span class="ic">☰</span><span class="bt">${d.chronBtn}</span>`, chronOpen && !inSample);
   el.hidden = !chronOpen || inSample; if (el.hidden) { chronSig = ''; return; }
   const sig = lang + sim.chron.length + (sim.chron[sim.chron.length - 1]?.k ?? ''); if (!force && sig === chronSig) return; chronSig = sig;
   const rows = sim.chron.slice().reverse().map((c) => { const ri = c.a !== undefined && c.k !== 'season' ? sim.residents.findIndex((r) => !r.gone && r.nameIdx === c.a) : -1; return `<div class="ce"${ri >= 0 ? ` data-go="${ri}" style="cursor:pointer" title="${lang === 'ko' ? '눌러서 그 주민에게 이동' : 'Tap to jump to this resident'}"` : ''}><b>${c.d}${lang === 'ko' ? '일' : 'd'}</b><span>${chronLine(c)}</span>${ri >= 0 ? '<i>⌖</i>' : ''}</div>`; }).join('');
-  el.innerHTML = `<h3>${d.chronTitle}</h3>${rows || `<div class="sub">${d.chronEmpty}</div>`}`;
+  el.innerHTML = `<h3>${d.chronTitle}</h3>${sim.chron.length ? `<a data-book="1" style="cursor:pointer;text-decoration:underline;font-size:11px">${lang === 'ko' ? '마을 연대기 책 내보내기 (.txt)' : 'Export village chronicle book (.txt)'}</a>` : ''}${rows || `<div class="sub">${d.chronEmpty}</div>`}`;
+  el.querySelectorAll<HTMLElement>('a[data-book]').forEach((a) => a.onclick = () => exportBook());
   el.querySelectorAll<HTMLElement>('.ce[data-go]').forEach((n) => n.onclick = () => { selected = Number(n.dataset.go); selB = -1; follow = true; renderPanel(); });
 }
 $('btn-chr').onclick = () => { chronOpen = !chronOpen; if (chronOpen) { if (!wide()) { ivOpen = false; dashOpen = false; } renderDash(true); renderIv(true); } renderChron(true); };
@@ -610,6 +619,7 @@ function frame() {
       if (sim.drought > 0 && Math.random() < 0.5) fx.emit(focus.x, 0, focus.z, 'spark');
       if (sim.cold > 0) sim.alive.forEach((r, i) => { if (r.gone || Math.random() > dt * 1.5) return; const p = persons[i]; if (p) sfx.emit(p.root.position.x, p.root.position.y + 1.5, p.root.position.z, 'smoke'); });
     }
+    document.body.dataset.raid = sim.raid.stage;
     if (sim.weather !== 'clear' && speed > 0) { for (let k = 0; k < (sim.weather === 'rain' ? 5 : 2); k++) wfx.emit(focus.x, 0, focus.z, sim.weather); }
     if (speed > 0 && Math.random() < Math.min(1, dt * 6)) { const hs = sim.buildings.filter((b) => b.progress >= 1 && (b.kind === 'house' || b.kind === 'smithy' || b.kind === 'tavern')); const b = hs[Math.floor(Math.random() * hs.length)]; if (b) sfx.emit(b.x + 0.6, terrain.heightAt(b.x, b.z) + 2.6, b.z - 0.5, 'smoke'); }
     if (sim.festival > 0 && speed > 0 && Math.random() < 0.6) fx.emit(0, 0, 0, 'spark');
