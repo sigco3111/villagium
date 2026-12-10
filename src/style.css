@@ -244,3 +244,7 @@ button:focus-visible { outline: 2px solid #f1d78f; outline-offset: -3px; }
   #dash .trend-ranges { flex-shrink: 0; }
   #dash .dash-body, #dash.has-trend .dash-body { min-height: 0; max-height: none; }
 }
+
+#dash .legend { display: grid; gap: 3px; font-size: 11px; }
+#dash .trend-series { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 7px; }
+#dash .trend-values { color: var(--ink2); font-variant-numeric: tabular-nums; }

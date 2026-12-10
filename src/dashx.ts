@@ -24,7 +24,7 @@ export function trendCsv(history: number[][], lang: Lang): string {
   const quoted = headers.map((h) => `"${h.replace(/"/g, '""')}"`).join(',');
   return '\ufeff' + [quoted, ...history.map((r) => headers.map((_, i) => Number.isFinite(r[i]) ? String(r[i]) : '').join(',')), ''].join('\r\n');
 }
-const chart = (id: string, series: string, legend: [string, string][]) => `<canvas class="dcx" data-chart="${id}" data-series="${series}" width="320" height="110" aria-hidden="true"></canvas><div class="dcx-summary"></div><div class="legend">${legend.map(([c, n]) => `<span style="color:${c}">■ ${n}</span>`).join('')}</div>`;
+const chart = (id: string, series: string, legend: [string, string][]) => `<canvas class="dcx" data-chart="${id}" data-series="${series}" width="320" height="110" aria-hidden="true"></canvas><div class="dcx-summary"></div><div class="legend">${legend.map(([c, n]) => `<div class="trend-series"><span class="trend-name"><span style="color:${c}" aria-hidden="true">■</span> ${n}</span><span class="trend-values"></span></div>`).join('')}</div>`;
 /** Records from daily snapshots. Birth/death counts compare consecutive snapshots, not exact event dates. */
 export function notableDays(history: number[][], lang: Lang): [string, string][] {
   const k = lang === 'ko', day = (n: number) => (k ? `${n}일차` : `day ${n}`);
@@ -263,16 +263,21 @@ export function drawDashCharts(root: HTMLElement, sim: Sim, lang: Lang, range: T
     const summary = cv.nextElementSibling as HTMLElement;
     const legend = summary.nextElementSibling as HTMLElement;
     const k = lang === 'ko';
-    if (!history.length) { summary.textContent = k ? '저장된 일별 기록이 아직 없습니다.' : 'No daily samples have been saved yet.'; return; }
-    const series = (cv.dataset.series ?? '').split(',').map((s) => { const [n, color] = s.split(':'); return { i: Number(n), color }; });
     const first = history[0], last = history[history.length - 1];
+    const series = (cv.dataset.series ?? '').split(',').map((s) => { const [n, color] = s.split(':'); return { i: Number(n), color }; });
+    for (const [j, {i}] of series.entries()) {
+      const item = legend.children[j]?.querySelector('.trend-values');
+      if (!item) continue;
+      if (!first || !last) { item.textContent = ''; continue; }
+      if (first === last) { item.textContent = String(last[i]); continue; }
+      const values = history.map((row) => row[i]);
+      const low = Math.min(...values), high = Math.max(...values);
+      item.textContent = k ? `${first[i]} → ${last[i]} · 최저 ${low} / 최고 ${high}` : `${first[i]} → ${last[i]} · min ${low} / max ${high}`;
+    }
+    if (!first || !last) { summary.textContent = k ? '저장된 일별 기록이 아직 없습니다.' : 'No daily samples have been saved yet.'; return; }
     const span = last[0] - first[0] + 1;
     const coverage = history.length < span ? (k ? ` · ${span}일 중 ${history.length}일 기록` : ` · ${history.length} of ${span} days recorded`) : '';
     summary.textContent = (first === last ? day(first[0]) : `${day(first[0])} → ${day(last[0])}`) + coverage;
-    for (const [j, {i}] of series.entries()) {
-      const item = legend.children[j];
-      if (item) item.append(first === last ? ` ${last[i]}` : ` ${first[i]} → ${last[i]}`);
-    }
     if (history.length < 2) { g.fillText(lang === 'ko' ? '이틀치 기록부터 추이가 표시됩니다.' : 'Trends need two days of data.', 10, 22); return; }
     const max = Math.max(4, ...history.flatMap((r) => series.map(({i}) => r[i])));
     const unit = 10 ** Math.floor(Math.log10(max / 4));

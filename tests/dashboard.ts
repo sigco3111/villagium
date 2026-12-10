@@ -128,13 +128,27 @@ assert.deepEqual(notableDays([firstSample, gapSample, nextSample], 'en').slice(1
 
 const calls: string[] = [];
 const ctx = Object.fromEntries(['clearRect','fillText','beginPath','stroke','fill','moveTo','lineTo','arc'].map(k => [k, () => calls.push(k)]));
-const summary = {textContent: '', nextElementSibling: {children: []}};
+const rangeText = {textContent: ''};
+const summary = {textContent: '', nextElementSibling: {children: [{querySelector: () => rangeText}]}};
 const root = {querySelectorAll: () => [{getContext: () => ctx, width: 320, height: 110, dataset: {series: '1:#ccc'}, nextElementSibling: summary}]};
 resumed.hist = [firstSample, gapSample, nextSample];
 drawDashCharts(root as unknown as HTMLElement, resumed, 'en', 7);
 assert.equal(summary.textContent, 'D1 → D6 · 3 of 6 days recorded');
 assert.equal(calls.filter(k => k === 'lineTo').length, 6); // five grid lines, one real segment
 assert.equal(calls.filter(k => k === 'arc').length, 1); // isolated first sample
+gapSample[1] = 12;
+nextSample[1] = 7;
+drawDashCharts(root as unknown as HTMLElement, resumed, 'en', 7);
+assert.equal(rangeText.textContent, '5 → 7 · min 5 / max 12');
+drawDashCharts(root as unknown as HTMLElement, resumed, 'ko', 7);
+assert.equal(rangeText.textContent, '5 → 7 · 최저 5 / 최고 12');
+resumed.hist = [nextSample];
+drawDashCharts(root as unknown as HTMLElement, resumed, 'en', 7);
+assert.equal(rangeText.textContent, '7');
+resumed.hist = [];
+drawDashCharts(root as unknown as HTMLElement, resumed, 'en', 7);
+assert.equal(rangeText.textContent, '');
+
 
 const sampleBeforeGap = [...firstSample]; sampleBeforeGap[2] = 100; sampleBeforeGap[6] = 10;
 const sampleAfterGap = [...gapSample]; sampleAfterGap[2] = 40; sampleAfterGap[6] = 5;
