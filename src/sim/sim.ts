@@ -196,12 +196,13 @@ export class Sim {
     this.log('recovered'); return true;
   }
   combatant(r: Resident) { return r.role === 'guard' || (r.role !== 'child' && r.role !== 'elder' && !this.policy.evac); }
+  raidDeathCap() { return Math.min(5, 2 + Math.floor(this.gameDay / 40)); }
   private stepRaid() {
     const R = this.raid;
     if (R.stage === 'none') {
       if (this.time >= this.nextRaid && this.alive.length < 7) this.nextRaid = this.time + DAY_SECONDS; // a tiny hamlet is not worth raiding yet
       else if (this.time >= this.nextRaid) {
-        R.stage = 'warn'; R.t = [30, 55, 85][this.policy.alert]; R.size = Math.max(1, Math.min(3 + Math.floor(this.gameDay / 4), 1 + Math.floor(this.alive.length / 3), 7 + Math.min(7, Math.floor(this.gameDay / 20)))); this.raidDeaths = 0; this.log('raidWarn'); this.story('raidFirst', undefined, R.size, 'raidFirst');
+        R.stage = 'warn'; R.t = [30, 55, 85][this.policy.alert]; R.size = Math.max(1, Math.min(3 + Math.floor(this.gameDay / 4), 1 + Math.floor(this.alive.length / 3), 7 + Math.min(7, Math.floor(this.gameDay / 20)) + Math.floor(this.alive.length / 12))); if (this.gameDay >= 25 && this.rng.range(0, 1) < 0.2) R.size = Math.ceil(R.size * 1.5); this.raidDeaths = 0; // trials grow with the village; one raid in five is a big one this.log('raidWarn'); this.story('raidFirst', undefined, R.size, 'raidFirst');
         for (const r of this.alive) r.left = 0;
       }
       return;
@@ -249,7 +250,7 @@ export class Sim {
         if (dd < 1.9) {
           const dmg = r.role === 'guard' ? 11 : this.combatant(r) ? 5 : 0;
           rd.hp -= dmg * (1 + this.policy.alert * 0.15) * TICK;
-          if (rd.state === 'in' || dmg > 0) { r.hp -= 5 * TICK; if (r.hp <= 0 && this.raidDeaths >= 2) r.hp = 6; // damage cap: a raid claims at most two lives
+          if (rd.state === 'in' || dmg > 0) { r.hp -= 5 * TICK; if (r.hp <= 0 && this.raidDeaths >= this.raidDeathCap()) r.hp = 6; // damage cap: early raids claim at most two lives, later ones more
           if (r.hp <= 0) { this.raidDeaths++; r.gone = true; this.release(r); this.log('died'); this.story('died', r.nameIdx); this.bury(r); this.fear += 1; this.assignHomes(); } }
         }
       }
@@ -269,7 +270,7 @@ export class Sim {
     if (!anyIn || R.raiders.length === 0) {
       const lost = this.damaged > 0; const nRaid = Math.max(1, R.size);
       R.stage = 'none'; R.raiders = []; this.policy.evac = false;
-      this.nextRaid = this.time + this.rng.range(6, 9) * DAY_SECONDS;
+      this.nextRaid = this.time + (this.gameDay >= 30 ? this.rng.range(4, 7) : this.rng.range(6, 9)) * DAY_SECONDS;
       if (lost) { this.fear += 2; for (const r of this.alive) r.discontent = Math.min(99, r.discontent + 12 * Math.min(this.fear, 5) / 2); this.log('raidLoss'); this.story('raidLoss', undefined, nRaid); }
       else { for (const r of this.alive) r.mood = Math.min(100, r.mood + 12); this.log('raidWin'); this.story('raidWin', undefined, nRaid); const hurt = this.alive.filter((r) => r.hp !== undefined && r.hp < 100 && this.combatant(r)).sort((a, b) => (a.hp ?? 100) - (b.hp ?? 100))[0]; if (hurt) this.story('hero', hurt.nameIdx); }
       for (const r of this.alive) r.left = 0;
