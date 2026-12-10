@@ -509,6 +509,8 @@ $('dash').onclick = (ev) => {
     renderPanel();
   }
 };
+// Inline vector icons keep compact controls readable without emoji fonts.
+const icon = (path: string) => `<span class="ic" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="${path}"/></svg></span>`;
 // Set a toggle button's label only when it changed (rewriting it every tick swallowed clicks) and mark its open state.
 function setBtn(id: string, html: string, open: boolean) {
   const b = $(id); if (b.dataset.h !== html) { b.dataset.h = html; b.innerHTML = html; }
@@ -521,7 +523,7 @@ function setBtn(id: string, html: string, open: boolean) {
 }
 function renderDash(force = false) {
   const el = $('dash'); el.hidden = !dashOpen || inSample; document.body.classList.toggle('dash-open', dashOpen && !inSample);
-  setBtn('btn-dash', `<span class="ic">📊</span><span class="bt">${lang === 'ko' ? '현황' : 'Overview'}</span>`, dashOpen && !inSample);
+  setBtn('btn-dash', `${icon("M4 20h16M6 16v-4m6 4V6m6 10v-7")}<span class="bt">${lang === 'ko' ? '현황' : 'Overview'}</span>`, dashOpen && !inSample);
   if (el.hidden) { dashSig = ''; return; }
   const sig = `${lang}:${dashTabId}:${sim.gameDay}:${Math.floor(sim.time / 4)}`; if (!force && sig === dashSig) return; dashSig = sig;
   if (!el.querySelector('.dash-body') || el.dataset.lang !== lang) {
@@ -601,10 +603,18 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 for (const [id, v] of [['rot-l', -1], ['rot-r', 1]] as const) { const b = $(id); b.onpointerdown = () => { rotBtn = v; }; b.onpointerup = b.onpointerleave = b.onpointercancel = () => { if (rotBtn === v) rotBtn = 0; }; }
-const sndLabel = () => { const b = $('btn-snd'); b.innerHTML = `<span class="ic">${soundOn ? '🔊' : '🔇'}</span><span class="bt"> ${soundOn ? (lang === 'ko' ? '소리 켜짐' : 'Sound on') : (lang === 'ko' ? '소리 꺼짐' : 'Sound off')}</span>`; b.setAttribute('aria-pressed', String(soundOn)); b.setAttribute('aria-label', lang === 'ko' ? (soundOn ? '소리 켜짐' : '소리 꺼짐') : (soundOn ? 'Sound on' : 'Sound off')); };
+const sndLabel = () => {
+  const b = $('btn-snd'), label = soundOn ? (lang === 'ko' ? '소리 켜짐' : 'Sound on') : (lang === 'ko' ? '소리 꺼짐' : 'Sound off');
+  b.innerHTML = `${icon(`M4 9h4l5-4v14l-5-4H4z${soundOn ? 'M16 9a4 4 0 010 6m2-9a8 8 0 010 12' : 'M16 9l4 6m0-6-4 6'}`)}<span class="bt"> ${label}</span>`;
+  b.setAttribute('aria-pressed', String(soundOn)); b.setAttribute('aria-label', label);
+};
 $('btn-snd').onclick = () => { setSound(!soundOn); sndLabel(); };
 sndLabel();
-const qLabel = () => { const b = $('btn-q'); b.innerHTML = `<span class="ic">${quality === 'high' ? '\u2728' : '\u26a1'}</span><span class="bt"> ${quality === 'high' ? (lang === 'ko' ? '\ud654\uc9c8 \ub192\uc74c' : 'High quality') : (lang === 'ko' ? '\ud654\uc9c8 \ub0ae\uc74c' : 'Low quality')}</span>`; b.setAttribute('aria-pressed', String(quality === 'high')); };
+const qLabel = () => {
+  const b = $('btn-q'), hi = quality === 'high', label = hi ? (lang === 'ko' ? '화질 높음' : 'High quality') : (lang === 'ko' ? '화질 낮음' : 'Low quality');
+  b.innerHTML = `${icon(hi ? 'M12 2l2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5z' : 'M13 2L5 14h6l-1 8 9-12h-7z')}<span class="bt"> ${label}</span>`;
+  b.setAttribute('aria-pressed', String(hi)); b.setAttribute('aria-label', label);
+};
 function applyQuality(q: Quality) {
   quality = q; localStorage.setItem('vg-quality', q);
   renderer.setPixelRatio(q === 'high' ? Math.min(devicePixelRatio, 2) : 1);
@@ -654,7 +664,7 @@ function downloadFile(data: string, type: string, filename: string) {
 }
 function renderChron(force = false) {
   const el = $('chron'), d = t(lang);
-  setBtn('btn-chr', `<span class="ic">☰</span><span class="bt">${d.chronBtn}</span>`, chronOpen && !inSample);
+  setBtn('btn-chr', `${icon("M5 5h14v14H5zM8 9h8m-8 4h8m-8 3h5")}<span class="bt">${d.chronBtn}</span>`, chronOpen && !inSample);
   el.hidden = !chronOpen || inSample; document.body.classList.toggle('chron-open', !el.hidden); if (el.hidden) { chronSig = ''; return; }
   const latest = sim.chron[sim.chron.length - 1];
   const sig = `${lang}:${chronFilter}:${chronQuery}:${sim.chron.length}:${latest?.d}:${latest?.k}:${latest?.a}:${latest?.b}:${latest?.rid}`;
