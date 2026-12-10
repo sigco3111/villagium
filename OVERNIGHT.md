@@ -32,3 +32,6 @@ Head-top status icons: sick (plague) always, hurt only during raid attack (hp ne
 
 ## E7 livestock (cand 4)
 herd: 2 per farm cap, from day 12, breeds outside winter, +0.12 food/head/day, cold snap kills (30%/day), winter shortage slaughter (+6 food). Sheep render beside farms; dash card Deer / Herd. Soak 450d seed1 pop 76 (was 81, noise level).
+
+## E8 economy part 1 (cand 13)
+With a market: daily sell of stock above 85% cap (down to 70%) for coin at 60% of a wave price, buy food/wood when low at 120%. Prices drift on fixed sine waves (no rng), food dearer in winter. Coin saved, dash line shows coin and prices. Soak 450d seed1 pop 80, 300d seed3 pop 80.
