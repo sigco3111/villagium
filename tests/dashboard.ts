@@ -99,3 +99,11 @@ assert.match(statKo, /최고 인구<\/span><b>[0-9]+명 · [0-9]+일차/);
 assert.match(statKo, /최근 재해/);
 assert.doesNotMatch(dashTab(old, 'ko', 'stat', {fem: () => undefined}), /특별한 날/);
 console.log('Notable-days records and last-disaster rendering passed');
+
+resumed.stats.raids = Array.from({ length: 12 }, (_, i) => ({ d: i + 1, k: i === 11 ? 'arson' : 'raid', n: 4, w: i % 2, x: 0, hit: 2, food: 2.2, wood: 0 }));
+const raidLog = (allRaids: boolean) => dashTab(resumed, 'en', 'thr', { fem: () => undefined, allRaids });
+assert.match(raidLog(false), /aria-expanded="false" aria-controls="raid-log-list">Show all 12 saved raids/);
+assert.match(raidLog(false), /12d · Arson · Raiders 4<\/strong><span class="raid-result won">Held/);
+assert.equal((raidLog(false).match(/class="raid-result /g) ?? []).length, 10);
+assert.match(raidLog(true), /aria-expanded="true" aria-controls="raid-log-list">Show latest 10 only/);
+assert.equal((raidLog(true).match(/class="raid-result /g) ?? []).length, 12);

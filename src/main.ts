@@ -472,7 +472,7 @@ residentPanel.onclick = (event) => {
   if (link.dataset.bld !== undefined) { selB = Number(link.dataset.bld); selected = -1; follow = false; }
   renderPanel();
 };
-let dashOpen = qs.has('dash'), dashSig = '', dashTabId: Tab = 'ov', dashRange: TrendRange = 30;
+let dashOpen = qs.has('dash'), dashSig = '', dashTabId: Tab = 'ov', dashRange: TrendRange = 30, allRaids = false;
 let dashPressed = false;
 $('dash').addEventListener('pointerdown', (event) => { if ((event.target as HTMLElement).closest('.dash-body button')) dashPressed = true; });
 const endDashPress = () => { if (dashPressed) window.setTimeout(() => { dashPressed = false; }, 0); };
@@ -483,6 +483,12 @@ $('dash').onclick = (ev) => {
   const el = ev.target as HTMLElement;
   if (el.closest('button[data-export=csv]') && sim.hist.length) {
     downloadFile(trendCsv(sim.hist, lang), 'text/csv;charset=utf-8', `villagium-daily-stats-day${sim.gameDay}.csv`);
+    return;
+  }
+  if (el.closest('button[data-raid-log]')) {
+    allRaids = !allRaids;
+    renderDash(true);
+    $('dash').querySelector<HTMLButtonElement>('button[data-raid-log]')?.focus({preventScroll: true});
     return;
   }
   const tab = el.closest<HTMLButtonElement>('button[data-tab]')?.dataset.tab as Tab | undefined;
@@ -529,7 +535,7 @@ function renderDash(force = false) {
   const panel = el.querySelector<HTMLElement>('.dash-body')!;
   if (!force && (panel.querySelector(':focus-visible') || dashPressed)) { dashSig = ''; return; }
   const scroll = panel.scrollTop;
-  panel.innerHTML = (dashTabId === 'ov' ? dashHTML(sim, lang) : dashTab(sim, lang, dashTabId, { fem: (id) => persons[id]?.look.female }));
+  panel.innerHTML = (dashTabId === 'ov' ? dashHTML(sim, lang) : dashTab(sim, lang, dashTabId, { fem: (id) => persons[id]?.look.female, allRaids }));
   panel.scrollTop = scroll;
   drawDashCharts(panel, sim, lang, dashRange);
 }

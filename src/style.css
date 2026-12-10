@@ -228,3 +228,8 @@ button:focus-visible { outline: 2px solid #f1d78f; outline-offset: -3px; }
 }
 .chron-search { width: 100%; margin-top: 5px; padding: 6px 8px; font-size: 12px; background: rgba(255,255,255,.05); border: 1px solid var(--line); color: var(--ink); border-radius: 2px; }
 .chron-search:focus-visible { outline: 2px solid var(--brass); outline-offset: 0; }
+.raid-log { margin: 5px 0 0; padding: 0; list-style: none; }
+.raid-log li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 2px 7px; border-bottom: 1px solid var(--line); padding: 7px 2px; }
+.raid-log small { grid-column: 1 / -1; color: var(--ink2); }
+.raid-result.won { color: #b0d4a4; }
+.raid-result.lost { color: #e8a29a; }

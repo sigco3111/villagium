@@ -45,7 +45,7 @@ export const trendControls = (lang: Lang, range: TrendRange) => `<div class="tre
 const moodCol = (v: number) => (v > 60 ? '#7ab36a' : v > 35 ? '#c8a050' : '#c8625a');
 const dayU = (k: boolean) => (k ? '일' : 'd');
 
-type Ui = { fem: (id: number) => boolean | undefined };
+type Ui = { fem: (id: number) => boolean | undefined; allRaids?: boolean };
 
 export function dashTab(sim: Sim, lang: Lang, tab: Tab, ui: Ui): string {
   const k = lang === 'ko', d = t(lang), L = (a: string, b: string) => (k ? a : b);
@@ -146,6 +146,7 @@ export function dashTab(sim: Sim, lang: Lang, tab: Tab, ui: Ui): string {
   if (tab === 'thr') {
     const left = sim.nextRaid - sim.time, st = sim.stats, won = st.ev.raidWin ?? 0, lost = st.ev.raidLoss ?? 0;
     const raids = st.raids, recent = raids[raids.length - 1];
+    const listedRaids = (ui.allRaids ? raids : raids.slice(-10)).slice().reverse();
     const damage = raids.reduce((a, r) => ({deaths: a.deaths + r.x, hits: a.hits + r.hit, food: a.food + r.food, wood: a.wood + r.wood}), {deaths: 0, hits: 0, food: 0, wood: 0});
     const seen = won + lost;
     const kindL = (x: string) => (x === 'thief' ? L('도둑', 'Thieves') : x === 'arson' ? L('방화', 'Arson') : L('약탈', 'Raid'));
@@ -157,7 +158,8 @@ export function dashTab(sim: Sim, lang: Lang, tab: Tab, ui: Ui): string {
       (raids.length ? `<h4>${L(`최근 ${raids.length}회 습격 누적 피해`, `Damage across ${raids.length} recorded raids`)}</h4>` +
         chips([`${L('사망', 'Deaths')} ${damage.deaths}`, `${L('타격', 'Hits')} ${damage.hits}`, `${d.res.food} −${Math.round(damage.food)}`, `${d.res.wood} −${Math.round(damage.wood)}`]) +
         `<div class="hint">${L('상세 피해는 최근 60회까지 저장합니다. 이웃의 소규모 약탈과 진행 중인 습격은 이 합계에 포함되지 않습니다.', 'Detailed damage is kept for up to 60 finished raids. Incidents of neighbour theft and unfinished raids are not counted here.')}</div>` : '') +
-      `<h4>${L('습격 이력', 'Raid log')}</h4><div class="why">${st.raids.slice(-10).reverse().map((x) => `${x.d}${dayU(k)} ${kindL(x.k)} ${x.n}${L('명', '')} ${x.w ? '✔' : '✘'} · ${L('사망', 'Deaths')} ${x.x} · ${L('타격', 'Hits')} ${x.hit} · ${d.res.food} −${Math.round(x.food)} · ${d.res.wood} −${Math.round(x.wood)}`).join('<br>') || L('아직 없음', 'none yet')}</div>` +
+      `<h4>${L('습격 이력', 'Raid log')}</h4>` + (raids.length > 10 ? `<button type="button" class="dash-export" data-raid-log aria-expanded="${!!ui.allRaids}" aria-controls="raid-log-list">${ui.allRaids ? L('최근 10회만 보기', 'Show latest 10 only') : L(`저장된 ${raids.length}회 모두 보기`, `Show all ${raids.length} saved raids`)}</button>` : '') +
+      `<ul id="raid-log-list" class="raid-log" aria-label="${L('종료된 습격', 'Finished raids')}">${listedRaids.map((x) => `<li><strong>${x.d}${dayU(k)} · ${kindL(x.k)} · ${L('습격 인원', 'Raiders')} ${x.n}</strong><span class="raid-result ${x.w ? 'won' : 'lost'}">${x.w ? L('방어 성공', 'Held') : L('방어 실패', 'Lost')}</span><small>${L('사망', 'Deaths')} ${x.x} · ${L('타격', 'Hits')} ${x.hit} · ${d.res.food} −${Math.round(x.food)} · ${d.res.wood} −${Math.round(x.wood)}</small></li>`).join('')}</ul>` + (listedRaids.length ? '' : `<div class="why">${L('아직 없음', 'none yet')}</div>`) +
       `<h4>${L('재난·질병 이력', 'Disasters')}</h4><div class="why">${st.dis.slice(-10).reverse().map((x) => `${x.d}${dayU(k)} ${disL(x.k)}`).join('<br>') || L('아직 없음', 'none yet')}</div>` +
       `<h4>${L('피해 누적', 'Totals')}</h4>` + chips([`${L('역병 사망', 'Plague deaths')} ${sim.plagueDeaths}`, `${L('최고 공포', 'Peak fear')} ${st.peakFear}`, `${L('묘비', 'Graves')} ${sim.graves.length}`]);
   }
