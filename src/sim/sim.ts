@@ -71,6 +71,7 @@ type CoinKey = typeof COIN_KEYS[number];
 type DashboardStats = Sim['stats'];
 export type SimEvent = { t: number; key: string; kind?: BuildingKind };
 
+export const STORAGE_CAP = { base: 80, store: 120, market: 50 } as const;
 export const CAP: Record<BuildingKind, number> = { house: 2, farm: 3, store: 2, smithy: 2, well: 4, tower: 1, tavern: 0, market: 0, chapel: 0 };
 export const COST: Record<BuildingKind, Partial<Res>> = {
   house: { wood: 20, stone: 5 }, farm: { wood: 25 }, store: { wood: 30, stone: 10 }, smithy: { wood: 15, stone: 25 }, well: { wood: 10, stone: 20 }, tower: { wood: 20, stone: 30 },
@@ -501,7 +502,7 @@ export class Sim {
   }
   houses() { return this.buildings.filter((b) => b.kind === 'house' && b.progress >= 1); }
   count(kind: BuildingKind, builtOnly = true) { return this.buildings.filter((b) => b.kind === kind && (!builtOnly || b.progress >= 1)).length; }
-  cap(): number { return 80 + this.count('store') * 120 + this.count('market') * 50; }
+  cap(): number { return STORAGE_CAP.base + this.count('store') * STORAGE_CAP.store + this.count('market') * STORAGE_CAP.market; }
   /** global mood lift from tavern / chapel (small, capped) */
   boost(): number { return Math.min(4, this.count('tavern') * 3) + Math.min(3, this.count('chapel') * 3) + Math.min(3, this.works * 0.5); }
 

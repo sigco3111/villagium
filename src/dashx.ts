@@ -1,4 +1,4 @@
-import { CAP, COIN_KEYS, DAY_SECONDS, FARM_SEASON, NB_INFO, TIER_POP, MERC_COST, GIFT_COST, Sim, type Bld } from './sim/sim';
+import { CAP, STORAGE_CAP, COIN_KEYS, DAY_SECONDS, FARM_SEASON, NB_INFO, TIER_POP, MERC_COST, GIFT_COST, Sim, type Bld } from './sim/sim';
 import { NAMES, ROLE_LABEL, t, Lang } from './i18n';
 
 export const TABS = ['ov', 'pop', 'res', 'bld', 'thr', 'dip', 'eco', 'goal', 'stat'] as const;
@@ -117,7 +117,7 @@ export function dashTab(sim: Sim, lang: Lang, tab: Tab, ui: Ui): string {
     const available = (ns: typeof geology) => ns.filter((n) => !n.ex && n.v > 0).length;
     const weather = sim.weather === 'clear' ? L('맑음', 'Clear') : d.weather[sim.weather];
     const fauna = chart('wildlife', '17:#e8d27a,16:#8fcf6a', [['#e8d27a', L('사슴', 'Deer')], ['#8fcf6a', L('가축', 'Herd')]]);
-    return `<h4>${L('재고 · 자원별 창고 한도', 'Stock · Cap per resource')}</h4><div class="hint">${L(`기본 80 + 완공 창고 ${stores}곳 × 120 + 완공 장터 ${markets}곳 × 50 = ${cap}`, `Base 80 + ${stores} finished storehouses × 120 + ${markets} finished markets × 50 = ${cap}`)}</div>` + one(d.res.food, R.food, 2, '#e8d27a') + one(d.res.wood, R.wood, 3, '#c98f5a') + one(d.res.stone, R.stone, 4, '#9fb4c8') + one(d.res.tools, R.tools, 5, '#8fcf6a') + one(L('금화', 'Coin'), sim.coin, 6) +
+    return `<h4>${L('재고 · 자원별 창고 한도', 'Stock · Cap per resource')}</h4><div class="hint">${L(`기본 ${STORAGE_CAP.base} + 완공 창고 ${stores}곳 × ${STORAGE_CAP.store} + 완공 장터 ${markets}곳 × ${STORAGE_CAP.market} = ${cap}`, `Base ${STORAGE_CAP.base} + ${stores} finished storehouses × ${STORAGE_CAP.store} + ${markets} finished markets × ${STORAGE_CAP.market} = ${cap}`)}</div>` + one(d.res.food, R.food, 2, '#e8d27a') + one(d.res.wood, R.wood, 3, '#c98f5a') + one(d.res.stone, R.stone, 4, '#9fb4c8') + one(d.res.tools, R.tools, 5, '#8fcf6a') + one(L('금화', 'Coin'), sim.coin, 6) +
       `<div class="hint">${L('연속된 최근 두 표본으로 비교합니다. 날짜가 건너뛰면 증감과 고갈 추정을 표시하지 않습니다.', 'Compares the latest two samples only when they are on consecutive days. Changes and depletion estimates are omitted across gaps.')}</div>` +
       `<h4>${L('자원 추이', 'Stock over time')}</h4>` + chart('res', '2:#e8d27a,3:#c98f5a,4:#9fb4c8,5:#8fcf6a', [['#e8d27a', d.res.food], ['#c98f5a', d.res.wood], ['#9fb4c8', d.res.stone], ['#8fcf6a', d.res.tools]]) +
       `<h4>${L('생태와 계절', 'Ecology and season')}</h4>` + row(L('날씨', 'Weather'), `${d.seasons[sim.season]} · ${weather}`) + row(L('농사 계절 계수', 'Seasonal crop factor'), `${Math.round(FARM_SEASON[sim.season] * 100)}%`) +

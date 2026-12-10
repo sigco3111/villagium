@@ -1,5 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { Sim, DAY_SECONDS, type SaveData } from '../src/sim/sim';
+import { buildingHTML } from '../src/dash';
 import { Terrain } from '../src/gfx/terrain';
 import { chronCategory, chronLine, chronMatches } from '../src/chronicle';
 import { dashTab, TABS, trendRows, trendCsv, notableDays, drawDashCharts } from '../src/dashx';
@@ -189,3 +190,18 @@ assert.doesNotMatch(dashTab(trading, 'en', 'thr', {fem: () => undefined}), /Curr
 trading.raid.stage = 'attack';
 assert.deepEqual(trading.currentRaidImpact, {hit:0, food:0, wood:0});
 assert.match(dashTab(trading, 'en', 'thr', {fem: () => undefined}), /Current raid damage<\/h4>.*Hits 0/);
+
+const stockVillage = new Sim(new Terrain(1), 1, 'Building panel');
+const newStore = {id: 999, kind: 'store', x: 0, z: 0, ry: 0, progress: 0.4, users: []} as const;
+const store = {...newStore, users: []};
+stockVillage.buildings.push(store);
+const baseCap = stockVillage.cap();
+assert.match(buildingHTML(stockVillage, store, 'ko'), /<h3>창고 #999<\/h3>/);
+assert.doesNotMatch(buildingHTML(stockVillage, store, 'ko'), /마을 전체 재고/);
+store.progress = 1;
+assert.equal(stockVillage.cap() - baseCap, 120);
+stockVillage.res.tools = 42;
+const storePanel = buildingHTML(stockVillage, store, 'en');
+assert.match(storePanel, /Storage cap \+120 per resource/);
+assert.match(storePanel, /Village stock \/ cap per resource/);
+assert.ok(storePanel.includes(`Tools 42/${stockVillage.cap()}`));

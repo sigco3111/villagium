@@ -1,10 +1,10 @@
-import { CAP, DAY_SECONDS, Sim, Bld, Resident } from './sim/sim';
+import { CAP, STORAGE_CAP, DAY_SECONDS, Sim, Bld, Resident } from './sim/sim';
 import { chronLine } from './chronicle';
 import { NAMES, t, Lang } from './i18n';
 
 const S = {
-  ko: { title: '마을 현황', pop: '인구', mood: '평균 기분', day: '일차', res: '자원 추이', jobs: '직업 분포', blds: '건물 현황', status: '상태', calm: '평온', warn: '약탈자 접근', atk: '습격 중', blight: '병충해', dmg: '피해 건물', fest: '축제 중', homeless: '집 없음', hist: '추이는 이 접속 중 기록(새로고침 시 초기화)', free: '빈자리', work: '작업 중', live: '거주', occ: '정원', prog: '건설 진행', done: '완공', users: '관련 주민', stock: '창고 재고', none: '없음', eff: '효과', wellTxt: '식수 공급', towerTxt: '습격 시 방어 거점', tavTxt: '모든 주민 기분 상승', chaTxt: '모든 주민 기분 상승', markTxt: '저장 한도 +50', farmTxt: '식량 생산 (계절·날씨 영향)', smTxt: '도구 생산', stTxt: '자원 보관', hoTxt: '주민 휴식 · 수면', eats: '식량', hp: '체력', home: '집', target: '작업지', since: '마을 생활', mdl: '기분', nobody: '없음', hungry: '배고픔', energy: '기력', disc: '불만', stage: '단계', asleep: '집에서 자는 중', age: '체류' },
-  en: { title: 'Village overview', pop: 'Population', mood: 'Avg mood', day: 'Day', res: 'Resources', jobs: 'Jobs', blds: 'Buildings', status: 'Status', calm: 'Calm', warn: 'Raiders approaching', atk: 'Under attack', blight: 'Blight', dmg: 'Damaged', fest: 'Festival', homeless: 'Homeless', hist: 'History is recorded this session (resets on reload)', free: 'free', work: 'Working', live: 'Lives here', occ: 'Capacity', prog: 'Construction', done: 'Complete', users: 'Residents', stock: 'Stock', none: 'none', eff: 'Effect', wellTxt: 'Water supply', towerTxt: 'Defense point during raids', tavTxt: 'Raises everyone\'s mood', chaTxt: 'Raises everyone\'s mood', markTxt: 'Store cap +50', farmTxt: 'Food production (season/weather)', smTxt: 'Tool production', stTxt: 'Stores resources', hoTxt: 'Rest and sleep', eats: 'Food', hp: 'HP', home: 'Home', target: 'Workplace', since: 'In village', mdl: 'Mood', nobody: 'nobody', hungry: 'Hunger', energy: 'Energy', disc: 'Discontent', stage: 'Stage', asleep: 'Sleeping indoors', age: 'Stay' },
+  ko: { title: '마을 현황', pop: '인구', mood: '평균 기분', day: '일차', res: '자원 추이', jobs: '직업 분포', blds: '건물 현황', status: '상태', calm: '평온', warn: '약탈자 접근', atk: '습격 중', blight: '병충해', dmg: '피해 건물', fest: '축제 중', homeless: '집 없음', hist: '추이는 이 접속 중 기록(새로고침 시 초기화)', free: '빈자리', work: '작업 중', live: '거주', occ: '정원', prog: '건설 진행', done: '완공', users: '관련 주민', stock: '마을 전체 재고 / 자원별 한도', none: '없음', eff: '효과', wellTxt: '식수 공급', towerTxt: '습격 시 방어 거점', tavTxt: '모든 주민 기분 상승', chaTxt: '모든 주민 기분 상승', markTxt: `자원별 저장 한도 +${STORAGE_CAP.market}`, farmTxt: '식량 생산 (계절·날씨 영향)', smTxt: '도구 생산', stTxt: `자원별 저장 한도 +${STORAGE_CAP.store}`, hoTxt: '주민 휴식 · 수면', eats: '식량', hp: '체력', home: '집', target: '작업지', since: '마을 생활', mdl: '기분', nobody: '없음', hungry: '배고픔', energy: '기력', disc: '불만', stage: '단계', asleep: '집에서 자는 중', age: '체류' },
+  en: { title: 'Village overview', pop: 'Population', mood: 'Avg mood', day: 'Day', res: 'Resources', jobs: 'Jobs', blds: 'Buildings', status: 'Status', calm: 'Calm', warn: 'Raiders approaching', atk: 'Under attack', blight: 'Blight', dmg: 'Damaged', fest: 'Festival', homeless: 'Homeless', hist: 'History is recorded this session (resets on reload)', free: 'free', work: 'Working', live: 'Lives here', occ: 'Capacity', prog: 'Construction', done: 'Complete', users: 'Residents', stock: 'Village stock / cap per resource', none: 'none', eff: 'Effect', wellTxt: 'Water supply', towerTxt: 'Defense point during raids', tavTxt: 'Raises everyone\'s mood', chaTxt: 'Raises everyone\'s mood', markTxt: `Storage cap +${STORAGE_CAP.market} per resource`, farmTxt: 'Food production (season/weather)', smTxt: 'Tool production', stTxt: `Storage cap +${STORAGE_CAP.store} per resource`, hoTxt: 'Rest and sleep', eats: 'Food', hp: 'HP', home: 'Home', target: 'Workplace', since: 'In village', mdl: 'Mood', nobody: 'nobody', hungry: 'Hunger', energy: 'Energy', disc: 'Discontent', stage: 'Stage', asleep: 'Sleeping indoors', age: 'Stay' },
 } as const;
 const bar = (label: string, v: number, col = 'var(--brass)') => `<div class="bar"><span>${label}</span><i><u style="width:${Math.max(0, Math.min(100, Math.round(v)))}%;background:${col}"></u></i></div>`;
 const name = (lang: Lang, r: Resident) => `<button class="panel-link" data-res="${r.id}">${NAMES[lang][r.nameIdx]}</button>`;
@@ -38,12 +38,16 @@ export function buildingHTML(sim: Sim, b: Bld, lang: Lang) {
   const built = b.progress >= 1;
   const resi = sim.alive.filter((r) => r.home === b.id), work = sim.alive.filter((r) => r.target === b.id && r.arrived && r.act !== 'sleep');
   const eff: Record<string, string> = { house: s.hoTxt, farm: s.farmTxt, store: s.stTxt, smithy: s.smTxt, well: s.wellTxt, tower: s.towerTxt, tavern: s.tavTxt, market: s.markTxt, chapel: s.chaTxt };
-  let h = `<h3>${k}</h3><div class="sub">${built ? s.done : `${s.prog} ${Math.round(b.progress * 100)}%`}</div>`;
+  let h = `<h3>${k} #${b.id}</h3><div class="sub">${built ? s.done : `${s.prog} ${Math.round(b.progress * 100)}%`}</div>`;
   if (!built) return h + bar(s.prog, b.progress * 100) + `<div class="why">${s.work}: ${work.length ? work.map((r) => name(lang, r)).join(', ') : s.nobody}</div>`;
   h += `<div class="why">${s.eff}: ${eff[b.kind]}</div>`;
   if (b.kind === 'house') h += bar(`${s.occ} ${resi.length}/${CAP.house}`, (resi.length / CAP.house) * 100) + `<div class="why">${s.live}: ${resi.length ? resi.map((r) => name(lang, r)).join(', ') : s.none}</div>`;
   else if (CAP[b.kind] > 0) h += bar(`${s.work} ${work.length}/${CAP[b.kind]}`, (work.length / CAP[b.kind]) * 100) + `<div class="why">${work.length ? work.map((r) => name(lang, r)).join(', ') : s.nobody}</div>`;
-  if (b.kind === 'store') { const cap = sim.cap(); h += bar(`${s.eats} ${Math.round(sim.res.food)}`, (sim.res.food / cap) * 100, '#e8d27a') + bar(`${d.res.wood} ${Math.round(sim.res.wood)}`, (sim.res.wood / cap) * 100, '#c98f5a') + bar(`${d.res.stone} ${Math.round(sim.res.stone)}`, (sim.res.stone / cap) * 100, '#9fb4c8'); }
+  if (b.kind === 'store') {
+    const cap = sim.cap();
+    const resources = [['food', '#e8d27a'], ['wood', '#c98f5a'], ['stone', '#9fb4c8'], ['tools', '#8fcf6a']] as const;
+    h += `<div class="sub">${s.stock}</div><div class="store-stock">` + resources.map(([key, color]) => bar(`${d.res[key]} ${Math.round(sim.res[key] * 10) / 10}/${cap}`, sim.res[key] / cap * 100, color)).join('') + '</div>';
+  }
   return h;
 }
 
