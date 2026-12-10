@@ -236,6 +236,8 @@ export class Sim {
     for (const r of this.alive) { r.discontent = Math.max(0, r.discontent - 30); r.mood = Math.min(100, r.mood + 10); }
     this.log('recovered'); return true;
   }
+  /** personality: 0 hardworking 1 easygoing 2 shy 3 curious 4 brave 5 kind (same index the card shows) */
+  trait(r: Resident) { return (r.id * 5 + r.nameIdx) % 6; }
   combatant(r: Resident) { return r.role === 'guard' || (r.role !== 'child' && r.role !== 'elder' && !this.policy.evac); }
   raidDeathCap() { return Math.min(3, 2 + Math.floor(this.gameDay / 100)); }
   private stepRaid() {
@@ -289,7 +291,7 @@ export class Sim {
         if (r.hp === undefined) r.hp = 100;
         const dd = Math.hypot(r.x - rd.x, r.z - rd.z);
         if (dd < 1.9) {
-          const dmg = r.role === 'guard' ? 11 : this.combatant(r) ? 5 : 0;
+          const dmg = (r.role === 'guard' ? 11 : this.combatant(r) ? 5 : 0) * (this.trait(r) === 4 ? 1.3 : 1);
           rd.hp -= dmg * (1 + this.policy.alert * 0.15) * TICK;
           if (rd.state === 'in' || dmg > 0) { r.hp -= 5 * TICK; if (r.hp <= 0 && this.raidDeaths >= this.raidDeathCap()) r.hp = 6; // damage cap: early raids claim at most two lives, later ones more
           if (r.hp <= 0) { this.raidDeaths++; r.gone = true; this.release(r); this.log('died'); this.story('died', r.nameIdx); this.bury(r); this.fear += 1; this.assignHomes(); } }
@@ -508,7 +510,7 @@ export class Sim {
     if (r.act === 'chat' || r.act === 'play') target += 8;
     target += (this.marks.some((m) => m.kind === 'rest' && Math.hypot(r.x - m.x, r.z - m.z) < 8) ? 4 : 0) + (this.marks.some((m) => m.kind === 'home' && Math.hypot(r.x - m.x, r.z - m.z) < 8) ? 2 : 0) + (this.policy.rest - 30) * 0.12 + (this.festival > 0 ? 10 : 0) + this.moodBoost;
     r.mood += (target - r.mood) * 0.01 * TICK * 10 * 0.1;
-    r.discontent = r.mood < 38 ? Math.min(100, r.discontent + 0.5 * TICK) : Math.max(0, r.discontent - 0.3 * TICK);
+    r.discontent = r.mood < 38 ? Math.min(100, r.discontent + (this.trait(r) === 1 ? 0.35 : 0.5) * TICK) : Math.max(0, r.discontent - 0.3 * TICK);
     if (r.discontent >= 100) { r.gone = true; this.release(r); this.log('left'); this.story('left', r.nameIdx); this.assignHomes(); return; }
 
     r.px = r.x; r.pz = r.z;
@@ -555,7 +557,7 @@ export class Sim {
   private release(r: Resident) { if (r.node !== undefined) { const n = this.eco[r.node]; if (n && n.by === r.id) n.by = -1; r.node = undefined; } const b = this.bld(r.target); if (b) b.users = b.users.filter((u) => u !== r.id); }
 
   private doWork(r: Resident) {
-    const q = TICK * (this.res.tools > 0 ? 1.15 : 0.9) * (1 - this.policy.alert * 0.05) * (1 - (this.policy.rest - 30) * 0.006) * (r.sick ? 0.5 : 1);
+    const q = TICK * (this.res.tools > 0 ? 1.15 : 0.9) * (1 - this.policy.alert * 0.05) * (1 - (this.policy.rest - 30) * 0.006) * (r.sick ? 0.5 : 1) * (this.trait(r) === 0 ? 1.12 : 1) * (this.trait(r) === 3 && r.act === 'forage' ? 1.2 : 1);
     switch (r.act) {
       case 'farm': this.res.food += 0.3 * q * (this.blight > 0 ? 0.35 : 1) * (this.drought > 0 ? 0.6 : 1) * FARM_SEASON[this.season] * (this.weather === 'rain' ? 1.1 : 1); break;
       case 'forage': case 'wood': case 'stone': {
@@ -578,7 +580,7 @@ export class Sim {
         if (b && b.progress >= 1) r.left = 0;
         break;
       }
-      case 'chat': case 'play': r.mood = Math.min(100, r.mood + 0.4 * TICK); break;
+      case 'chat': case 'play': r.mood = Math.min(100, r.mood + (this.trait(r) === 5 ? 0.6 : this.trait(r) === 2 ? 0.3 : 0.4) * TICK); break;
       default: break;
     }
   }
@@ -600,7 +602,7 @@ export class Sim {
     if (this.raid.stage === 'attack' && this.raid.raiders.length) {
       let best = this.raid.raiders[0], bd = 1e9;
       for (const rd of this.raid.raiders) { const dd = Math.hypot(rd.x - r.x, rd.z - r.z); if (dd < bd) { bd = dd; best = rd; } }
-      if (this.combatant(r)) { r.left = 0; this.go(r, 'fight', 'defend', best.x, best.z, 1.2); return; }
+      if (this.combatant(r) && !(this.trait(r) === 2 && r.role !== 'guard')) { r.left = 0; this.go(r, 'fight', 'defend', best.x, best.z, 1.2); return; }
       const wb = this.bld(1)!; const [x, z] = this.spot(wb, 2.5); this.go(r, 'hide', 'danger', x, z, 8, wb.id); return;
     }
     if (this.raid.stage === 'warn' && (this.policy.evac || !this.combatant(r))) {
