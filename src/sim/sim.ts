@@ -71,6 +71,7 @@ type CoinKey = typeof COIN_KEYS[number];
 type DashboardStats = Sim['stats'];
 export type SimEvent = { t: number; key: string; kind?: BuildingKind };
 
+export const AUTO_TRADE = { sellAt: 0.85, sellTo: 0.7, food: 20, wood: 15, minCoin: 8, maxBuy: 40 } as const;
 export const STORAGE_CAP = { base: 80, store: 120, market: 50 } as const;
 export const CAP: Record<BuildingKind, number> = { house: 2, farm: 3, store: 2, smithy: 2, well: 4, tower: 1, tavern: 0, market: 0, chapel: 0 };
 export const COST: Record<BuildingKind, Partial<Res>> = {
@@ -211,14 +212,14 @@ export class Sim {
   price(k: 'food' | 'wood' | 'stone'): number { const d = this.gameDay, o = this.seed; return k === 'food' ? 1 + 0.35 * Math.sin(d * 0.31 + o) + (this.season === 3 ? 0.3 : 0) : k === 'wood' ? 1 + 0.35 * Math.sin(d * 0.23 + 2 + o) : 1 + 0.35 * Math.sin(d * 0.17 + 4 + o); }
   sellPrice(k: 'food' | 'wood' | 'stone') { return this.price(k) * 0.6 * (0.8 + this.rep / 250); }
   buyPrice(k: 'food' | 'wood') { return this.price(k) * (1.2 + (50 - this.rep) / 500); }
-  /** with a market the village sells stockpiles near the cap for coin and buys food or wood when low. Selling is worth 60%, buying costs 120% of the price. */
+  /** With a finished market, the village sells high stockpiles and buys low food or wood. Rates depend on reputation. */
   stepTrade() {
     if (this.count('market') < 1) return;
     this.coinChange('merchant', 0.8 * this.alive.filter((r) => r.role === 'merchant' && r.visitUntil === undefined).length);
     const cap = this.cap();
-    for (const k of ['food', 'wood', 'stone'] as const) { if (this.res[k] > 0.85 * cap) { const n = this.res[k] - 0.7 * cap; this.res[k] -= n; this.coinChange('sales', n * this.price(k) * 0.6 * (0.8 + this.rep / 250)); } }
+    for (const k of ['food', 'wood', 'stone'] as const) { if (this.res[k] > AUTO_TRADE.sellAt * cap) { const n = this.res[k] - AUTO_TRADE.sellTo * cap; this.res[k] -= n; this.coinChange('sales', n * this.price(k) * 0.6 * (0.8 + this.rep / 250)); } }
     if (this.coin >= 300 && this.festival <= 0 && this.time >= this.nextFeast) { this.coinChange('feast', -300); this.festival = 40; this.nextFeast = this.time + 12 * DAY_SECONDS; this.rep = Math.min(100, this.rep + 3); this.log('feast'); }
-    for (const k of ['food', 'wood'] as const) { const low = k === 'food' ? 20 : 15; if (this.res[k] < low && this.coin >= 8) { const n = Math.min(40, this.coin / (this.price(k) * (1.2 + (50 - this.rep) / 500))); this.res[k] += n; this.coinChange('buy', -(n * this.price(k) * (1.2 + (50 - this.rep) / 500))); } }
+    for (const k of ['food', 'wood'] as const) { const low = AUTO_TRADE[k]; if (this.res[k] < low && this.coin >= AUTO_TRADE.minCoin) { const n = Math.min(AUTO_TRADE.maxBuy, this.coin / (this.price(k) * (1.2 + (50 - this.rep) / 500))); this.res[k] += n; this.coinChange('buy', -(n * this.price(k) * (1.2 + (50 - this.rep) / 500))); } }
   }
   /** reputation 0-100: what travellers say of the village. Good moods and wins lift it; hunger, sickness and raid deaths sink it. It sways trade prices. */
   stepRep() {

@@ -1,4 +1,4 @@
-import { CAP, STORAGE_CAP, COIN_KEYS, DAY_SECONDS, FARM_SEASON, NB_INFO, TIER_POP, MERC_COST, GIFT_COST, Sim, type Bld } from './sim/sim';
+import { AUTO_TRADE, CAP, STORAGE_CAP, COIN_KEYS, DAY_SECONDS, FARM_SEASON, NB_INFO, TIER_POP, MERC_COST, GIFT_COST, Sim, type Bld } from './sim/sim';
 import { NAMES, ROLE_LABEL, t, Lang } from './i18n';
 
 export const TABS = ['ov', 'pop', 'res', 'bld', 'thr', 'dip', 'eco', 'goal', 'stat'] as const;
@@ -216,7 +216,10 @@ export function dashTab(sim: Sim, lang: Lang, tab: Tab, ui: Ui): string {
       `<h4>${L('누적 금화 수입', 'Recorded income')}: ${total(values.slice(0, 5))}</h4>` + ledger(0, 5) +
       `<h4>${L('누적 금화 지출', 'Recorded expenses')}: ${total(values.slice(5))}</h4>` + ledger(5, 4) + row(L('기록된 순증감', 'Recorded net change'), sg(net)) + (Math.abs(opening) >= 0.05 ? row(L('장부에 기록되지 않은 잔액', 'Balance not covered by ledger'), sg(opening)) : '') + since +
       `<h4>${L('평판', 'Reputation')}</h4>` + bar(L('평판', 'Rep'), sim.rep, moodCol(sim.rep), String(Math.round(sim.rep))) + row(L('판매 평판 보정', 'Reputation sales multiplier'), `${Math.round((0.8 + sim.rep / 250) * 100)}%`) +
-      `<h4>${L('자동 교역 단가', 'Automatic trade rates')}</h4>` + (sim.count('market') ? (['food','wood','stone'] as const).map((key) => row(d.res[key], `${L('판매', 'Sell')} ${sim.sellPrice(key).toFixed(2)}${key === 'stone' ? '' : ` · ${L('구매', 'Buy')} ${sim.buyPrice(key).toFixed(2)}`}`)).join('') + `<div class="hint">${L('단위당 금화. 마을이 자동 교역할 때 적용되며, 석재는 자동 구매하지 않습니다.', 'Coins per unit in automatic trades. The village does not auto-buy stone.')}</div>` : `<div class="hint">${L('장터가 완공되면 표시합니다.', 'Available when a market is finished.')}</div>`) +
+      `<h4>${L('자동 교역 단가', 'Automatic trade rates')}</h4>` + (sim.count('market') ? (['food','wood','stone'] as const).map((key) => row(d.res[key], `${L('판매', 'Sell')} ${sim.sellPrice(key).toFixed(2)}${key === 'stone' ? '' : ` · ${L('구매', 'Buy')} ${sim.buyPrice(key).toFixed(2)}`}`)).join('') + `<div class="hint">${L('단위당 금화. 마을이 자동 교역할 때 적용되며, 석재는 자동 구매하지 않습니다.', 'Coins per unit in automatic trades. The village does not auto-buy stone.')}</div>` +
+        row(L('자동 판매 기준', 'Auto-sell rule'), L(`자원별 한도의 ${AUTO_TRADE.sellAt * 100}% 초과 → ${AUTO_TRADE.sellTo * 100}%까지 판매`, `Above ${AUTO_TRADE.sellAt * 100}% of cap → sell down to ${AUTO_TRADE.sellTo * 100}%`)) +
+        row(L('자동 구매 기준', 'Auto-buy rule'), L(`식량 ${AUTO_TRADE.food} 미만 또는 목재 ${AUTO_TRADE.wood} 미만 · 금화 ${AUTO_TRADE.minCoin} 이상`, `Food below ${AUTO_TRADE.food} or wood below ${AUTO_TRADE.wood} · at least ${AUTO_TRADE.minCoin} coin`)) +
+        `<div class="hint">${L(`금화가 허용하는 만큼 자원별로 한 번에 최대 ${AUTO_TRADE.maxBuy}개를 구매합니다.`, `Buys up to ${AUTO_TRADE.maxBuy} units per resource, as the treasury allows.`)}</div>` : `<div class="hint">${L('장터가 완공되면 표시합니다.', 'Available when a market is finished.')}</div>`) +
       `<h4>${L('금화 추이', 'Coin over time')}</h4>` + chart('eco', '6:#e8d27a', [['#e8d27a', L('금화', 'Coin')]]) +
       `<h4>${L('평판 추이', 'Reputation over time')}</h4>` + chart('rep', '7:#8fcf6a', [['#8fcf6a', L('평판', 'Rep')]]);
   }

@@ -233,3 +233,9 @@ for (const [bucket, n] of [['0–19', 1], ['20–39', 2], ['40–59', 0], ['60�
 }
 peopleVillage.residents.forEach((r) => { r.gone = true; });
 assert.match(dashTab(peopleVillage, 'en', 'pop', {fem: () => undefined}), /Median mood<\/span><b>–/);
+
+const marketRules = dashTab(trading, 'en', 'eco', {fem: () => undefined});
+assert.match(marketRules, /Above 85% of cap → sell down to 70%/);
+assert.match(marketRules, /Food below 20 or wood below 15 · at least 8 coin/);
+assert.match(marketRules, /Buys up to 40 units per resource/);
+assert.doesNotMatch(dashTab(stockVillage, 'en', 'eco', {fem: () => undefined}), /Auto-buy rule/);
