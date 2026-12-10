@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { Sim, DAY_SECONDS, type SaveData } from '../src/sim/sim';
 import { Terrain } from '../src/gfx/terrain';
 import { chronCategory, chronLine } from '../src/chronicle';
-import { dashTab, TABS, trendRows, trendCsv } from '../src/dashx';
+import { dashTab, TABS, trendRows, trendCsv, notableDays } from '../src/dashx';
 
 const s = new Sim(new Terrain(1), 1, 'Dashboard test');
 const historic = JSON.parse(JSON.stringify(s.save())) as SaveData;
@@ -88,3 +88,14 @@ assert.match(danger, new RegExp(`Deaths ${s.stats.raids.reduce((a, r) => a + r.x
 const activities = dashTab(resumed, 'en', 'pop', {fem: () => undefined});
 assert.match(activities, new RegExp(`Current activities \\(${resumed.alive.filter((r) => r.visitUntil === undefined).length}\\)`));
 assert.match(activities, new RegExp(`${resumed.alive.filter((r) => r.visitUntil === undefined && !r.arrived).length} in transit`));
+
+assert.deepEqual(notableDays([], 'ko'), []);
+const nd = notableDays([[1, 5, 0, 0, 0, 0, 10, 50, 60, 0, 0, 0, 0, 0, 0, 0, 0, 0], [2, 9, 0, 0, 0, 0, 12, 55, 70, 0, 0, 0, 0, 0, 2, 1, 0, 0], [3, 7, 0, 0, 0, 0, 9, 45, 30, 0, 0, 0, 0, 0, 2, 4, 0, 0]], 'ko');
+assert.deepEqual(nd, [['최고 인구', '9명 · 2일차'], ['하루 최다 출생', '2명 · 2일차'], ['하루 최다 사망', '3명 · 3일차'], ['가장 밝았던 날', '70 · 2일차'], ['가장 가라앉은 날', '30 · 3일차']]);
+assert.deepEqual(notableDays([[1, 5, 0, 0, 0, 0, 10, 50, 60, 0, 0, 0, 0, 0, 0, 0, 0, 0]], 'en').map((r) => r[1]), ['5 · day 1', 'none yet', '60 · day 1', '60 · day 1']);
+const statKo = dashTab(resumed, 'ko', 'stat', {fem: () => undefined});
+assert.match(statKo, /특별한 날/);
+assert.match(statKo, /최고 인구<\/span><b>[0-9]+명 · [0-9]+일차/);
+assert.match(statKo, /최근 재해/);
+assert.doesNotMatch(dashTab(old, 'ko', 'stat', {fem: () => undefined}), /특별한 날/);
+console.log('Notable-days records and last-disaster rendering passed');
