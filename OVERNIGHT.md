@@ -35,3 +35,6 @@ herd: 2 per farm cap, from day 12, breeds outside winter, +0.12 food/head/day, c
 
 ## E8 economy part 1 (cand 13)
 With a market: daily sell of stock above 85% cap (down to 70%) for coin at 60% of a wave price, buy food/wood when low at 120%. Prices drift on fixed sine waves (no rng), food dearer in winter. Coin saved, dash line shows coin and prices. Soak 450d seed1 pop 80, 300d seed3 pop 80.
+
+## E9 raid variety (cand 7)
+Raid kinds by day hash (no rng): thief (day>=15, size x0.6, faster, steals 35% food, no building damage), arson (day>=40, extra damage and wood loss, worse with no well within 9), raid (default). New toasts and sounds. Soak 450d seed1 pop 79, seed3 pop 84.

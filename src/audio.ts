@@ -28,6 +28,8 @@ const CUES: Record<string, () => void> = {
   festival: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.14, 0.3, 'triangle')),
   relief: () => { tone(330, 0, 0.3); tone(440, 0.2, 0.4); },
   raidWarn: () => { tone(110, 0, 0.8, 'sawtooth', 0.06); tone(110, 0.9, 0.8, 'sawtooth', 0.06); },
+  raidStartT: () => { for (let i = 0; i < 3; i++) tone(180, i * 0.12, 0.1, 'square', 0.08); },
+  raidStartA: () => { for (let i = 0; i < 4; i++) tone(110, i * 0.18, 0.16, 'square', 0.1); },
   raidStart: () => { for (let i = 0; i < 4; i++) tone(70, i * 0.22, 0.18, 'square', 0.1); },
   raidWin: () => { tone(523, 0, 0.2); tone(659, 0.18, 0.2); tone(784, 0.36, 0.5); },
   raidLoss: () => { tone(196, 0, 0.5, 'sawtooth', 0.06); tone(147, 0.4, 0.8, 'sawtooth', 0.06); },

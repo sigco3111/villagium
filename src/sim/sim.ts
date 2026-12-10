@@ -40,7 +40,7 @@ export const PRESETS: Record<string, Pick<Policy, 'jobs' | 'res' | 'build'>> = {
   recover: { jobs: { farm: 60, gather: 70, guard: 40 }, res: { food: 65, wood: 75, stone: 50 }, build: { house: 60, prod: 60, defense: 40, leisure: 30 } },
 };
 export type Raider = { id: number; x: number; z: number; px: number; pz: number; hp: number; heading: number; moving: number; target: number; dw?: number; state: 'in' | 'flee'; tx: number; tz: number };
-export type Raid = { stage: 'none' | 'warn' | 'attack'; t: number; raiders: Raider[]; size: number };
+export type Raid = { stage: 'none' | 'warn' | 'attack'; t: number; raiders: Raider[]; size: number; kind?: 'raid' | 'thief' | 'arson' };
 export type Auto = { a6: boolean; a8: boolean; d1: boolean; d8: boolean; d4: boolean };
 export type MarkKind = 'home' | 'work' | 'rest';
 export type Mark = { kind: MarkKind; x: number; z: number };
@@ -265,7 +265,7 @@ export class Sim {
     if (R.stage === 'none') {
       if (this.time >= this.nextRaid && this.alive.length < 7) this.nextRaid = this.time + DAY_SECONDS; // a tiny hamlet is not worth raiding yet
       else if (this.time >= this.nextRaid) {
-        R.stage = 'warn'; R.t = [30, 55, 85][this.policy.alert]; R.size = Math.max(1, Math.min(3 + Math.floor(this.gameDay / 4), 1 + Math.floor(this.alive.length / 3), 7 + Math.min(7, Math.floor(this.gameDay / 20)) + Math.floor(this.alive.length / 12))); if (this.gameDay >= 25 && this.rng.range(0, 1) < 0.2) R.size = Math.ceil(R.size * 1.5); R.size = Math.min(R.size, 16); this.raidDeaths = 0; // trials grow with the village; one raid in five is a big one this.log('raidWarn'); this.story('raidFirst', undefined, R.size, 'raidFirst');
+        R.stage = 'warn'; R.t = [30, 55, 85][this.policy.alert]; R.size = Math.max(1, Math.min(3 + Math.floor(this.gameDay / 4), 1 + Math.floor(this.alive.length / 3), 7 + Math.min(7, Math.floor(this.gameDay / 20)) + Math.floor(this.alive.length / 12))); if (this.gameDay >= 25 && this.rng.range(0, 1) < 0.2) R.size = Math.ceil(R.size * 1.5); R.size = Math.min(R.size, 16); { const h = (this.gameDay * 7 + this.seed * 3) % 10; R.kind = this.gameDay >= 15 && h < 3 ? 'thief' : this.gameDay >= 40 && h < 5 ? 'arson' : 'raid'; if (R.kind === 'thief') R.size = Math.max(2, Math.ceil(R.size * 0.6)); } this.raidDeaths = 0; // trials grow with the village; one raid in five is a big one this.log('raidWarn'); this.story('raidFirst', undefined, R.size, 'raidFirst');
         for (const r of this.alive) r.left = 0;
       }
       return;
@@ -282,7 +282,7 @@ export class Sim {
           const tb = (pk.length ? pk : pool)[this.rng.int(0, Math.max(0, (pk.length ? pk : pool).length - 1))];
           R.raiders.push({ id: this.nextRid++, x, z, px: x, pz: z, hp: 30, heading: 0, moving: 1, target: tb?.id ?? 1, state: 'in', tx: tb?.x ?? 0, tz: tb?.z ?? 0 });
         }
-        this.log('raidStart');
+        this.log(R.kind === 'thief' ? 'raidStartT' : R.kind === 'arson' ? 'raidStartA' : 'raidStart');
         for (const r of this.alive) r.left = 0;
       }
       return;
@@ -296,12 +296,14 @@ export class Sim {
         const dx = rd.tx - rd.x, dz = rd.tz - rd.z, d = Math.hypot(dx, dz);
         if (d < 2.2 && rd.dw === undefined) {
           const b = this.bld(rd.target);
-          if (b) { this.res.food *= 0.8; this.res.wood *= 0.85; this.damaged++; this.log('raidHit', b.kind); }
-          rd.dw = 7; rd.moving = 0;
+          if (b && R.kind === 'thief') { this.res.food *= 0.65; this.log('raidThief', b.kind); }
+          else if (b && R.kind === 'arson') { this.damaged++; this.res.wood *= 0.9; if (!this.buildings.some((w) => w.kind === 'well' && w.progress >= 1 && Math.hypot(w.x - b.x, w.z - b.z) < 9)) { this.damaged++; this.res.wood *= 0.96; } this.log('raidArson', b.kind); }
+          else if (b) { this.res.food *= 0.8; this.res.wood *= 0.85; this.damaged++; this.log('raidHit', b.kind); }
+          rd.dw = R.kind === 'thief' ? 4 : 7; rd.moving = 0;
         } else if (rd.dw !== undefined) {
           rd.dw -= TICK;
           if (rd.dw <= 0) { rd.moving = 1; rd.state = 'flee'; const a = Math.atan2(rd.z, rd.x); rd.tx = Math.cos(a) * (VILLAGE_R + 30); rd.tz = Math.sin(a) * (VILLAGE_R + 30); }
-        } else { rd.x += (dx / d) * 1.7 * TICK; rd.z += (dz / d) * 1.7 * TICK; rd.heading = Math.atan2(dx, dz); }
+        } else { rd.x += (dx / d) * (R.kind === 'thief' ? 2.4 : 1.7) * TICK; rd.z += (dz / d) * (R.kind === 'thief' ? 2.4 : 1.7) * TICK; rd.heading = Math.atan2(dx, dz); }
       } else {
         const dx = rd.tx - rd.x, dz = rd.tz - rd.z, d = Math.hypot(dx, dz);
         if (d < 1) rd.hp = 0; else { rd.x += (dx / d) * 2 * TICK; rd.z += (dz / d) * 2 * TICK; rd.heading = Math.atan2(dx, dz); }
