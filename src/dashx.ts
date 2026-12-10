@@ -206,6 +206,7 @@ export function dashTab(sim: Sim, lang: Lang, tab: Tab, ui: Ui): string {
       `<h4>${L('누적 금화 수입', 'Recorded income')}: ${total(values.slice(0, 5))}</h4>` + ledger(0, 5) +
       `<h4>${L('누적 금화 지출', 'Recorded expenses')}: ${total(values.slice(5))}</h4>` + ledger(5, 4) + since +
       `<h4>${L('평판', 'Reputation')}</h4>` + bar(L('평판', 'Rep'), sim.rep, moodCol(sim.rep), String(Math.round(sim.rep))) + row(L('판매 평판 보정', 'Reputation sales multiplier'), `${Math.round((0.8 + sim.rep / 250) * 100)}%`) +
+      `<h4>${L('자동 교역 단가', 'Automatic trade rates')}</h4>` + (sim.count('market') ? (['food','wood','stone'] as const).map((key) => row(d.res[key], `${L('판매', 'Sell')} ${sim.sellPrice(key).toFixed(2)}${key === 'stone' ? '' : ` · ${L('구매', 'Buy')} ${sim.buyPrice(key).toFixed(2)}`}`)).join('') + `<div class="hint">${L('단위당 금화. 마을이 자동 교역할 때 적용되며, 석재는 자동 구매하지 않습니다.', 'Coins per unit in automatic trades. The village does not auto-buy stone.')}</div>` : `<div class="hint">${L('장터가 완공되면 표시합니다.', 'Available when a market is finished.')}</div>`) +
       `<h4>${L('금화 추이', 'Coin over time')}</h4>` + chart('eco', '6:#e8d27a', [['#e8d27a', L('금화', 'Coin')]]) +
       `<h4>${L('평판 추이', 'Reputation over time')}</h4>` + chart('rep', '7:#8fcf6a', [['#8fcf6a', L('평판', 'Rep')]]);
   }

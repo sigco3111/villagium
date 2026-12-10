@@ -149,3 +149,16 @@ assert.match(stock(), /Last daily change -60 · Time to zero \(est\.\) 0.7d/);
 assert.match(stock(), new RegExp(`Base 80 \\+ ${resumed.count('store')} finished storehouses × 120 \\+ ${resumed.count('market')} finished markets × 50 = ${resumed.cap()}`));
 assert.match(stock(), new RegExp(`Tools<\\/span>.*?<em>[0-9.]+/${resumed.cap()}<\\/em>`));
 assert.match(dashTab(resumed, 'en', 'pop', {fem: () => undefined}), new RegExp(`data-res="${distressed.id}"[^>]*>[^<]*<small>[^<]*<br>Hunger 91/100`));
+
+const trading = new Sim(new Terrain(2), 2, 'Trade quote test');
+assert.match(dashTab(trading, 'en', 'eco', {fem: () => undefined}), /Available when a market is finished/);
+trading.buildings.push({id: 99, kind: 'market', x: 0, z: 0, ry: 0, progress: 1, users: []});
+trading.res.food = 10; trading.res.stone = trading.cap(); trading.res.wood = 100; trading.coin = 100;
+trading.rep = 63;
+const sellStone = trading.sellPrice('stone'), buyFood = trading.buyPrice('food');
+const rates = dashTab(trading, 'en', 'eco', {fem: () => undefined});
+assert.ok(rates.includes(`Stone</span><b>Sell ${sellStone.toFixed(2)}</b>`));
+assert.ok(rates.includes(`Buy ${buyFood.toFixed(2)}`));
+trading.stepTrade();
+assert.ok(Math.abs((trading.stats.coin.sales ?? 0) / (trading.cap() - trading.res.stone) - sellStone) < 1e-8);
+assert.ok(Math.abs(-(trading.stats.coin.buy ?? 0) / (trading.res.food - 10) - buyFood) < 1e-8);

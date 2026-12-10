@@ -207,6 +207,8 @@ export class Sim {
   }
   /** market prices drift on fixed waves (no rng); food gets dearer in winter */
   price(k: 'food' | 'wood' | 'stone'): number { const d = this.gameDay, o = this.seed; return k === 'food' ? 1 + 0.35 * Math.sin(d * 0.31 + o) + (this.season === 3 ? 0.3 : 0) : k === 'wood' ? 1 + 0.35 * Math.sin(d * 0.23 + 2 + o) : 1 + 0.35 * Math.sin(d * 0.17 + 4 + o); }
+  sellPrice(k: 'food' | 'wood' | 'stone') { return this.price(k) * 0.6 * (0.8 + this.rep / 250); }
+  buyPrice(k: 'food' | 'wood') { return this.price(k) * (1.2 + (50 - this.rep) / 500); }
   /** with a market the village sells stockpiles near the cap for coin and buys food or wood when low. Selling is worth 60%, buying costs 120% of the price. */
   stepTrade() {
     if (this.count('market') < 1) return;
