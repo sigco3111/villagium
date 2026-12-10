@@ -1,4 +1,5 @@
 import { CAP, DAY_SECONDS, Sim, Bld, Resident } from './sim/sim';
+import { chronLine } from './chronicle';
 import { NAMES, t, Lang } from './i18n';
 
 const S = {
@@ -52,7 +53,7 @@ export function residentExtra(sim: Sim, r: Resident, lang: Lang) {
   const refs = (rs: Resident[]) => rs.map((o) => o.gone ? NAMES[lang][o.nameIdx] : name(lang, o)).join(', ');
   const family = (lbl: string, rs: Resident[]) => rs.length ? `<div class="why">${lbl}: ${refs(rs)}</div>` : '';
   const rec = sim.chron.filter((c) => c.rid === r.id && c.k !== 'baby').slice(-5).reverse();
-  const history = rec.length ? `<div class="why">${ko ? '최근 기록' : 'Recent history'}<ul>${rec.map((c) => `<li>${c.d}${ko ? '일' : 'd'} · ${(d.chron as Record<string, string>)[c.k]?.replace('{n}', NAMES[lang][r.nameIdx]).replace('{b}', String(c.b ?? '')) ?? c.k}</li>`).join('')}</ul></div>` : '';
+  const history = rec.length ? `<div class="why">${ko ? '최근 기록' : 'Recent history'}<ul>${rec.map((c) => `<li>${c.d}${ko ? '일' : 'd'} · ${chronLine(c, lang)}</li>`).join('')}</ul></div>` : '';
   return `<div class="why">${s.home}: ${hb ? `<a data-bld="${hb.id}">${d.kinds.house} #${hb.id}</a>${r.act === 'sleep' && r.arrived ? ' · ' + s.asleep : ''}` : s.homeless}</div>` +
     (tb && r.act !== 'wander' ? `<div class="why">${s.target}: <a data-bld="${tb.id}">${d.kinds[tb.kind]} #${tb.id}</a></div>` : '') +
     (r.hp !== undefined ? bar(s.hp, r.hp, '#c8625a') : '') + `<div class="sub">${s.age}: ${days}${lang === 'ko' ? '일' : 'd'}</div>` + storyExtra(sim, r, lang) + family(ko ? '부모' : 'Parents', parents) + family(ko ? '자녀' : 'Children', kids) + family(ko ? '동거인' : 'Housemates', housemates) + (r.parents ? `<div class="why">${r.since ?? 1}${ko ? '일에 태어남' : 'd: born here'}</div>` : '') + history;

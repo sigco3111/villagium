@@ -16,6 +16,7 @@ import { loadWF } from './gfx/wf';
 import { FOOTPRINT, KINDS, makeBuilding } from './gfx/buildings';
 import { Sim, SaveData, DAY_SECONDS, Bld, Focus, INF_CAP, NB_INFO } from './sim/sim';
 import { dashHTML, buildingHTML, residentExtra } from './dash';
+import { CATEGORIES, categoryNames, chronCategory, chronLine, type Category } from './chronicle';
 import { TABS, tabBar, dashTab, drawDashCharts, type Tab } from './dashx';
 import { Life } from './gfx/life';
 import { Lang, NAMES, ROLE_LABEL, t } from './i18n';
@@ -519,29 +520,49 @@ function applyQuality(q: Quality) {
 $('btn-q').onclick = () => { applyQuality(quality === 'high' ? 'low' : 'high'); };
 applyQuality(quality);
 $('btn-iv').onclick = () => { ivOpen = !ivOpen; if (ivOpen && !wide()) { chronOpen = false; dashOpen = false; renderDash(true); } renderChron(true); renderIv(true); };
-let chronOpen = qs.has('chron'), chronSig = '';
-function chronLine(c: { d: number; k: string; a?: number; b?: number }): string {
-  const d = t(lang), tpl = (d.chron as Record<string, string>)[c.k.startsWith('built_') ? 'built' : c.k] ?? c.k;
-  const kind = c.k.startsWith('built_') ? d.kinds[c.k.slice(6) as keyof typeof d.kinds] : '';
-  return tpl.replace('{n}', c.a !== undefined && c.k !== 'season' ? NAMES[lang][c.a] : '').replace('{m}', c.b !== undefined && ['friend','rival','mourn'].includes(c.k) ? NAMES[lang][c.b] : '').replace('{b}', String(c.b ?? '')).replace('{t}', c.k === 'tierUp' ? d.tiers[c.b ?? 0] : '').replace('{s}', c.k === 'season' ? d.seasons[c.a ?? 0] : '').replace('{k}', kind);
-}
+let chronOpen = qs.has('chron'), chronSig = '', chronFilter: Category = 'all';
+const chronRoot = $('chron');
+chronRoot.onclick = (e) => {
+  const target = e.target as HTMLElement;
+  const filter = target.closest<HTMLButtonElement>('button[data-filter]')?.dataset.filter as Category | undefined;
+  if (filter && CATEGORIES.includes(filter)) { chronFilter = filter; chronRoot.querySelector('.chron-list')?.scrollTo(0, 0); renderChron(true); }
+  if (target.closest('[data-book]')) exportBook();
+  const rid = target.closest<HTMLButtonElement>('button[data-go]')?.dataset.go;
+  if (rid !== undefined && sim.residents[Number(rid)] && !sim.residents[Number(rid)].gone) { selected = Number(rid); selB = -1; follow = true; if (window.matchMedia('(max-width: 520px)').matches) { chronOpen = false; renderChron(true); } renderPanel(); }
+};
 function exportBook() {
   const k = lang === 'ko', al = sim.alive.filter((r) => r.visitUntil === undefined), roles: Record<string, number> = {}; al.forEach((r) => { roles[r.role] = (roles[r.role] ?? 0) + 1; });
   const head = k ? [`${sim.name} 연대기`, `${sim.gameDay}일째 · 인구 ${al.length} · 평판 ${Math.round(sim.rep)} · 금화 ${Math.round(sim.coin)}`, `직업: ${Object.entries(roles).map(([r, n]) => `${(ROLE_LABEL.ko as Record<string, string>)[r] ?? r} ${n}`).join(', ')}`, `이웃: ${NB_INFO.map((n, i) => `${n.ko}(${n.tko}) ${Math.round(sim.nb[i])}`).join(', ')}`]
     : [`${sim.name} Chronicle`, `Day ${sim.gameDay} · pop ${al.length} · rep ${Math.round(sim.rep)} · coin ${Math.round(sim.coin)}`, `Jobs: ${Object.entries(roles).map(([r, n]) => `${(ROLE_LABEL.en as Record<string, string>)[r] ?? r} ${n}`).join(', ')}`, `Neighbours: ${NB_INFO.map((n, i) => `${n.en} (${n.ten}) ${Math.round(sim.nb[i])}`).join(', ')}`];
-  const body = sim.chron.map((c) => `${k ? c.d + '일' : 'Day ' + c.d}  ${chronLine(c)}`);
+  const body = sim.chron.map((c) => `${k ? c.d + '일' : 'Day ' + c.d}  ${chronLine(c, lang)}`);
   const blob = new Blob([head.join('\n') + '\n\n' + body.join('\n') + '\n'], { type: 'text/plain;charset=utf-8' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `villagium-chronicle-day${sim.gameDay}.txt`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 function renderChron(force = false) {
   const el = $('chron'), d = t(lang);
   setBtn('btn-chr', `<span class="ic">☰</span><span class="bt">${d.chronBtn}</span>`, chronOpen && !inSample);
-  el.hidden = !chronOpen || inSample; if (el.hidden) { chronSig = ''; return; }
-  const sig = lang + sim.chron.length + (sim.chron[sim.chron.length - 1]?.k ?? ''); if (!force && sig === chronSig) return; chronSig = sig;
-  const rows = sim.chron.slice().reverse().map((c) => { const ri = c.rid !== undefined ? (sim.residents[c.rid] && !sim.residents[c.rid].gone ? c.rid : -1) : (c.a !== undefined && c.k !== 'season' && sim.alive.filter((r) => r.nameIdx === c.a).length === 1 ? sim.residents.findIndex((r) => !r.gone && r.nameIdx === c.a) : -1); return `<div class="ce"${ri >= 0 ? ` data-go="${ri}" style="cursor:pointer" title="${lang === 'ko' ? '눌러서 그 주민에게 이동' : 'Tap to jump to this resident'}"` : ''}><b>${c.d}${lang === 'ko' ? '일' : 'd'}</b><span>${chronLine(c)}</span>${ri >= 0 ? '<i>⌖</i>' : ''}</div>`; }).join('');
-  el.innerHTML = `<h3>${d.chronTitle}</h3>${sim.chron.length ? `<a data-book="1" style="cursor:pointer;text-decoration:underline;font-size:11px">${lang === 'ko' ? '마을 연대기 책 내보내기 (.txt)' : 'Export village chronicle book (.txt)'}</a>` : ''}${rows || `<div class="sub">${d.chronEmpty}</div>`}`;
-  el.querySelectorAll<HTMLElement>('a[data-book]').forEach((a) => a.onclick = () => exportBook());
-  el.querySelectorAll<HTMLElement>('.ce[data-go]').forEach((n) => n.onclick = () => { selected = Number(n.dataset.go); selB = -1; follow = true; renderPanel(); });
+  el.hidden = !chronOpen || inSample; document.body.classList.toggle('chron-open', !el.hidden); if (el.hidden) { chronSig = ''; return; }
+  const latest = sim.chron[sim.chron.length - 1];
+  const sig = `${lang}:${chronFilter}:${sim.chron.length}:${latest?.d}:${latest?.k}:${latest?.a}:${latest?.b}:${latest?.rid}`;
+  if (!force && sig === chronSig) return; chronSig = sig;
+  const ko = lang === 'ko';
+  if (!el.querySelector('.chron-list') || el.dataset.lang !== lang) {
+    el.innerHTML = `<div class="chron-head"><h3>${d.chronTitle}</h3><button class="chron-export" data-book="1">${ko ? '연대기 TXT 내보내기' : 'Export chronicle TXT'}</button><nav class="chron-filters" aria-label="${ko ? '연대기 분류' : 'Chronicle filters'}">${CATEGORIES.map((c) => `<button data-filter="${c}">${categoryNames[lang][c]}</button>`).join('')}</nav></div><div class="chron-list"></div>`;
+    el.dataset.lang = lang;
+  }
+  el.querySelectorAll<HTMLButtonElement>('button[data-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.filter === chronFilter)));
+  el.querySelector<HTMLButtonElement>('button[data-book]')!.disabled = !sim.chron.length;
+  const available = chronFilter === 'all' ? sim.chron : sim.chron.filter((c) => chronCategory(c.k) === chronFilter);
+  const rows = available.slice().reverse().map((c) => {
+    const legacy = c.rid === undefined && c.a !== undefined && c.k !== 'season' ? sim.residents.filter((r) => r.nameIdx === c.a) : [];
+    const person = c.rid !== undefined ? sim.residents[c.rid] : legacy.length === 1 ? legacy[0] : undefined;
+    const label = chronLine(c, lang), category = chronCategory(c.k);
+    const body = `<b>${c.d}${ko ? '일' : 'd'}</b><span><small class="ce-tag ${category}">${categoryNames[lang][category]}</small>${label}</span>`;
+    return person && !person.gone ? `<button class="ce" type="button" data-go="${person.id}" title="${ko ? '이 주민 따라가기' : 'Follow this resident'}">${body}<i aria-hidden="true">⌖</i></button>` : `<div class="ce">${body}</div>`;
+  }).join('');
+  const list = el.querySelector<HTMLElement>('.chron-list')!, pos = list.scrollTop;
+  list.innerHTML = rows || `<div class="sub">${sim.chron.length ? (ko ? '이 분류에는 기록이 없습니다.' : 'No entries in this category.') : d.chronEmpty}</div>`;
+  list.scrollTop = pos;
 }
 $('btn-chr').onclick = () => { chronOpen = !chronOpen; if (chronOpen) { if (!wide()) { ivOpen = false; dashOpen = false; } renderDash(true); renderIv(true); } renderChron(true); };
 let lastEv = 0, toastT = 0;

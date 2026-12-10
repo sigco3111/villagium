@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { Sim, DAY_SECONDS, type SaveData } from '../src/sim/sim';
 import { Terrain } from '../src/gfx/terrain';
+import { chronCategory, chronLine } from '../src/chronicle';
 import { dashTab, TABS } from '../src/dashx';
 
 const s = new Sim(new Terrain(1), 1, 'Dashboard test');
@@ -35,4 +36,8 @@ assert.equal(resumed.plagueDeaths, s.plagueDeaths);
 resumed.advance(0.1, 1);
 assert.equal(resumed.hist.length, s.hist.length);
 for (const lang of ['ko','en'] as const) for (const tab of TABS.slice(1)) assert.doesNotMatch(dashTab(resumed, lang, tab, {fem: (i) => i % 2 === 0}), /NaN|undefined/);
+assert.equal(chronCategory('spec_teacher'), 'people');
+assert.equal(chronCategory('raidLoss'), 'danger');
+assert.equal(chronCategory('gift0'), 'foreign');
+assert.doesNotMatch(chronLine({d: 30, k: 'baby', a: 2, b: 3}, 'ko'), /\{[ab]\}| 3/);
 console.log('Dashboard save migration, currency reconciliation, raid records, and bilingual rendering passed');
