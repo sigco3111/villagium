@@ -44,14 +44,23 @@ export function dashTab(sim: Sim, lang: Lang, tab: Tab, ui: Ui): string {
     const roles: Record<string, number> = {}; al.forEach((r) => { roles[r.role] = (roles[r.role] ?? 0) + 1; });
     const mx = Math.max(1, ...Object.values(roles));
     const mb = [0, 0, 0, 0, 0]; al.forEach((r) => { mb[Math.max(0, Math.min(4, Math.floor(r.mood / 20)))]++; });
-    const sick = al.filter((r) => r.sick).length, hurt = al.filter((r) => (r.hp ?? 100) < 60).length, hungry = al.filter((r) => r.hunger > 70).length, tired = al.filter((r) => r.energy < 25).length, unhappy = al.filter((r) => r.discontent > 50).length, homeless = al.filter((r) => r.home === 0 && r.role !== 'child').length;
+    const riskGroups = [
+      { title: L('환자', 'Sick'), test: (r: (typeof al)[number]) => !!r.sick, score: (r: (typeof al)[number]) => r.sick ?? 0 },
+      { title: L('부상', 'Hurt'), test: (r: (typeof al)[number]) => (r.hp ?? 100) < 60, score: (r: (typeof al)[number]) => 100 - (r.hp ?? 100) },
+      { title: L('배고픔', 'Hungry'), test: (r: (typeof al)[number]) => r.hunger > 70, score: (r: (typeof al)[number]) => r.hunger },
+      { title: L('지침', 'Tired'), test: (r: (typeof al)[number]) => r.energy < 25, score: (r: (typeof al)[number]) => 100 - r.energy },
+      { title: L('불만', 'Unhappy'), test: (r: (typeof al)[number]) => r.discontent > 50, score: (r: (typeof al)[number]) => r.discontent },
+      { title: L('집 없음', 'Homeless'), test: (r: (typeof al)[number]) => r.home === 0 && r.role !== 'child', score: (_r: (typeof al)[number]) => 0 },
+    ].map(({ title, test, score }) => ({title, residents: al.filter(test).sort((a,b) => score(b) - score(a) || a.id - b.id)}));
+    const person = (r: (typeof al)[number]) => `<button class="dash-person" data-res="${r.id}">${NAMES[lang][r.nameIdx]}<small>${rl(r.role)} #${r.id}</small></button>`;
+    const watch = riskGroups.filter((g) => g.residents.length).map(({title, residents}) => `<div class="dash-watch"><b>${title} ${residents.length}</b><div>${residents.slice(0, 6).map(person).join('')}${residents.length > 6 ? `<span class="sub">${L(`외 ${residents.length - 6}명`, `+${residents.length - 6} more`)}</span>` : ''}</div></div>`).join('');
     const days = al.length ? Math.round(al.reduce((a, r) => a + Math.max(1, sim.gameDay - (r.since ?? 1) + 1), 0) / al.length) : 0;
     const sorted = al.slice().sort((a, b) => a.mood - b.mood);
     const list = (xs: typeof al) => xs.map((r) => `<button class="dash-person" data-res="${r.id}">${NAMES[lang][r.nameIdx]}</button> ${rl(r.role)} ${Math.round(r.mood)}`).join(' · ');
     return `<h4>${L('연령·성별', 'Age and sex')} (${al.length})</h4>` + bar(L('아이', 'Children'), (kids / Math.max(1, al.length)) * 100, '#8fcf6a', String(kids)) + bar(L('성인', 'Adults'), (adults / Math.max(1, al.length)) * 100, '#e8d27a', String(adults)) + bar(L('어르신', 'Elders'), (eld / Math.max(1, al.length)) * 100, '#9fb4c8', String(eld)) + bar(L('여성', 'Female'), (f / Math.max(1, al.length)) * 100, '#d86a9a', String(f)) + bar(L('남성', 'Male'), (m / Math.max(1, al.length)) * 100, '#6a9ad8', String(m)) + (al.length > f + m ? row(L('집계 중', 'Not counted yet'), String(al.length - f - m)) : '') +
       row(L('평균 거주 기간', 'Avg time here'), days + dayU(k)) + row(L('태어남 / 사망 / 떠남', 'Born / died / left'), `${sim.stats.born} / ${sim.stats.died} / ${sim.stats.left}`) + since +
       `<h4>${L('기분 분포', 'Mood spread')}</h4>` + mb.map((n, i) => bar(`${i * 20}-${i * 20 + 20}`, (n / Math.max(1, al.length)) * 100, moodCol(i * 20 + 10), String(n))).join('') +
-      `<h4>${L('건강·상태', 'Health')}</h4>` + chips([`${L('병자', 'Sick')} ${sick}`, `${L('부상', 'Hurt')} ${hurt}`, `${L('배고픔', 'Hungry')} ${hungry}`, `${L('지침', 'Tired')} ${tired}`, `${L('불만', 'Unhappy')} ${unhappy}`, `${L('집 없음', 'Homeless')} ${homeless}`]) +
+      `<h4>${L('건강·상태', 'Health')}</h4>` + chips(riskGroups.map(({title, residents}) => `${title} ${residents.length}`)) + (watch ? `<div class="hint">${L('상태별로 최대 6명까지 표시합니다. 여러 상태에 해당하면 중복으로 표시될 수 있습니다.', 'Shows up to six per condition. A resident may appear in several groups.')}</div>${watch}` : `<div class="hint">${L('현재 표시할 주민이 없습니다.', 'No residents meet these conditions.')}</div>`) +
       `<h4>${L('직업', 'Jobs')} (${Object.keys(roles).length})</h4>` + Object.entries(roles).sort((a, b) => b[1] - a[1]).map(([r, n]) => bar(rl(r), (n / mx) * 100, 'var(--brass)', String(n))).join('') +
       `<h4>${L('인구 추이', 'Population over time')}</h4>` + chart('pop', '1:#8fcf6a,14:#e8d27a,15:#c8625a', [['#8fcf6a', L('인구', 'Pop')], ['#e8d27a', L('누적 출생', 'Births')], ['#c8625a', L('누적 사망', 'Deaths')]]) +
       (sorted.length ? `<h4>${L('기분이 낮은 주민', 'Lowest mood')}</h4><div class="why">${list(sorted.slice(0, 5))}</div><h4>${L('기분이 높은 주민', 'Highest mood')}</h4><div class="why">${list(sorted.slice(-5).reverse())}</div>` : '');

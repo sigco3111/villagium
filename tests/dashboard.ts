@@ -60,3 +60,7 @@ const csvLines = csv.trimEnd().split('\r\n');
 assert.equal(csvLines.length, resumed.hist.length + 1);
 assert.equal(csvLines[1], resumed.hist[0].join(','));
 assert.match(dashTab(old, 'en', 'stat', {fem: () => undefined}), /data-export="csv" disabled/);
+
+const distressed = resumed.alive.find((r) => r.visitUntil === undefined)!;
+distressed.hunger = 91;
+assert.match(dashTab(resumed, 'en', 'pop', {fem: () => undefined}), new RegExp(`Hungry [0-9]+</b><div>.*?data-res="${distressed.id}"`));
