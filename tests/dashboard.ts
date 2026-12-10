@@ -84,3 +84,7 @@ const danger = dashTab(s, 'en', 'thr', {fem: () => undefined});
 assert.match(danger, /Defence win rate/);
 assert.match(danger, new RegExp(`Damage across ${s.stats.raids.length} recorded raids`));
 assert.match(danger, new RegExp(`Deaths ${s.stats.raids.reduce((a, r) => a + r.x, 0)}`));
+
+const activities = dashTab(resumed, 'en', 'pop', {fem: () => undefined});
+assert.match(activities, new RegExp(`Current activities \\(${resumed.alive.filter((r) => r.visitUntil === undefined).length}\\)`));
+assert.match(activities, new RegExp(`${resumed.alive.filter((r) => r.visitUntil === undefined && !r.arrived).length} in transit`));
