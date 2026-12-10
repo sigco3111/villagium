@@ -183,6 +183,22 @@ export class Sim {
     this.game = Math.max(1, this.game - Math.min(this.game - 1, Math.ceil(n * 0.7)));
     if (this.herd > 0 && towers < 2 && this.rng.next() < 0.4) { this.herd--; this.log('wolfKill'); }
   }
+  /** generations: bonded housemates sometimes have a child; children grow up after 40 days; adults become elders after 260 days; elders can die of old age */
+  stepGen() {
+    const al = this.alive.filter((r) => r.visitUntil === undefined);
+    for (const r of al) {
+      const age = this.gameDay - (r.since ?? 1);
+      if (r.role === 'child' && age >= 40) { r.role = 'villager'; this.story('grown', r.nameIdx); }
+      else if (r.role !== 'child' && r.role !== 'elder' && r.role !== 'merchant' && age >= 260) { r.role = 'elder'; this.release(r); this.story('elderNow', r.nameIdx); }
+      else if (r.role === 'elder' && age >= 300 && this.rng.next() < 0.004 && al.length > 12) { r.gone = true; this.release(r); this.log('died'); this.story('oldAge', r.nameIdx); this.bury(r); this.assignHomes(); }
+    }
+    if (al.length >= this.popCap * 0.85 || this.res.food < 60 || this.raid.stage !== 'none' || this.rng.next() >= 0.06) return;
+    const ad = al.filter((r) => r.home > 0 && r.role !== 'child' && r.role !== 'elder');
+    for (const a of ad) { const b = ad.find((o) => o.id !== a.id && o.home === a.home && this.bond(o.id, a.id) >= 50); if (b) {
+      const h = this.bld(a.home); if (!h) continue;
+      this.residents.push({ id: this.residents.length, nameIdx: this.rng.int(0, 29), role: 'child', x: h.x, z: h.z, px: h.x, pz: h.z, tx: h.x, tz: h.z, heading: 0, speed: 1.6, moving: 0, hunger: 20, energy: 90, mood: 75, discontent: 0, act: 'wander', why: 'nothing', target: 0, left: 0, arrived: true, home: a.home, since: this.gameDay });
+      this.story('baby', a.nameIdx, b.nameIdx); this.log('migrant'); this.assignHomes(); return; } }
+  }
   get sickCount() { return this.alive.filter((r) => r.sick).length; }
   /** once a day: the sick spread it to housemates and people nearby, then mend or die. Chapels (care) lower the odds. */
   private stepPlague() {
@@ -209,7 +225,7 @@ export class Sim {
     }
     if (this.gameDay !== this.ecoDay) {
       this.ecoDay = this.gameDay;
-      this.stepPlague(); this.stepDisaster(); this.stepHerd(); this.stepTrade(); this.stepRep(); this.stepWolves();
+      this.stepPlague(); this.stepDisaster(); this.stepHerd(); this.stepTrade(); this.stepRep(); this.stepWolves(); this.stepGen();
       // relief caravan: a starving village (food near zero, 20+ people) is sometimes passed by travellers who sell grain, at most once per 10 days
       if (this.res.food < 8 && this.alive.length > 20 && this.time >= this.nextAid) { this.res.food += 80; this.nextAid = this.time + 10 * DAY_SECONDS; this.log('aid'); this.story('aid'); }
       // wildlife: logistic growth in the warm seasons, winter starvation when over capacity, hunting pressure comes from foragers

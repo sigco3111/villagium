@@ -222,7 +222,7 @@ if (qs.has('warp')) { for (let i = 0; i < Number(qs.get('warp')) * 10; i++) sim.
 
 // residents
 initWFPeople(scene, 80);
-const persons: Person[] = [];
+const persons: Person[] = []; const personRole = new Map<Person, string>();
 let follow = false;
 const iconTex = (ch: string) => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d')!; g.font = '48px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, 32, 36); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
 const ICONS = { sick: iconTex('🤢'), hurt: iconTex('🩹') };
@@ -577,6 +577,8 @@ function frame() {
   const anim = Math.max(speed, 0.0001);
   while (persons.length < sim.residents.length) { const r = sim.residents[persons.length]; const np = new Person(rollLook(prng, r.role)); scene.add(np.root); persons.push(np); }
   sim.residents.forEach((r, i) => {
+    if (!r.gone && persons[i] && personRole.get(persons[i]) !== undefined && personRole.get(persons[i]) !== r.role) { const old = persons[i]; scene.remove(old.root); const np = new Person(rollLook(prng, r.role)); np.root.position.copy(old.root.position); scene.add(np.root); persons[i] = np; personRole.set(np, r.role); }
+    if (persons[i] && !personRole.has(persons[i])) personRole.set(persons[i], r.role);
     if (r.gone) { statusIcon(i, null, persons[i]?.root.position ?? new THREE.Vector3(), 0); return; }
     const p = persons[i];
     let x = r.px + (r.x - r.px) * alpha, z = r.pz + (r.z - r.pz) * alpha;
