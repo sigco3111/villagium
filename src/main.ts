@@ -401,7 +401,7 @@ function refreshUI() {
   }
 }
 $('btn-view').onclick = () => setView(!inSample);
-$('btn-lang').onclick = () => { lang = lang === 'ko' ? 'en' : 'ko'; localStorage.setItem(LANG_KEY, lang); if (!save?.name || sim.name === t('ko').defaultName || sim.name === t('en').defaultName) sim.name = t(lang).defaultName; refreshUI(); sndLabel(); syncOver(); };
+$('btn-lang').onclick = () => { lang = lang === 'ko' ? 'en' : 'ko'; localStorage.setItem(LANG_KEY, lang); if (!save?.name || sim.name === t('ko').defaultName || sim.name === t('en').defaultName) sim.name = t(lang).defaultName; refreshUI(); sndLabel(); syncOver(); renderSaveStatus(); };
 let noSave = false;
 $('btn-new').onclick = () => { if (confirm(t(lang).confirmNew)) { noSave = true; localStorage.removeItem(SAVE_KEY); localStorage.removeItem(SAVE_TS); location.reload(); } };
 
@@ -661,7 +661,7 @@ addEventListener('resize', resize); resize();
 
 // ---- loop ----
 const clock = new THREE.Clock();
-let lastSave = 0, elapsed = 0;
+let lastSave = performance.now(), elapsed = 0;
 let snapStart = -1, snapDur = 1.6, snapOff: { x: number; z: number }[] | null = null;
 const yaw = new Map<Person, number>();
 let propTick = 0, frameTick = 0, hudTick = 0;
@@ -746,7 +746,7 @@ function frame() {
   controls.update();
   renderer.render(scene, camera);
   benchFrames++; benchSecs += dt;
-  if (!noSave && elapsed - lastSave > 10) { lastSave = elapsed; saveNow(); }
+  { const now = performance.now(); if (!noSave && now - lastSave >= 10000) { lastSave = now; saveNow(); } }
   requestAnimationFrame(frame);
 }
 if (selected >= 0 || selB >= 0) renderPanel();
@@ -760,7 +760,24 @@ function catchUp(seconds: number, spd: number): number {
   return n;
 }
 function beginSnap() { snapOff = persons.map((p) => ({ x: p.root.position.x, z: p.root.position.z })); snapStart = elapsed; }
-function saveNow() { if (!noSave) { localStorage.setItem(SAVE_KEY, JSON.stringify(sim.save())); localStorage.setItem(SAVE_TS, String(Date.now())); } }
+let saveFailed = false;
+function renderSaveStatus() {
+  const warning = $('save-warning'); warning.hidden = !saveFailed;
+  const warningText = lang === 'ko' ? '이 브라우저에 마을을 저장하지 못했습니다.' : 'This browser could not save your village.';
+  if (warning.textContent !== warningText) warning.textContent = warningText;
+}
+function saveNow() {
+  if (noSave) return;
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(sim.save()));
+    localStorage.setItem(SAVE_TS, String(Date.now()));
+    saveFailed = false;
+  } catch {
+    saveFailed = true;
+  }
+  renderSaveStatus();
+}
+window.addEventListener('pagehide', saveNow);
 addEventListener('visibilitychange', () => {
   if (document.hidden) {
     saveNow(); lastProgress = Date.now();
