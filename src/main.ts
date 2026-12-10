@@ -224,6 +224,15 @@ if (qs.has('warp')) { for (let i = 0; i < Number(qs.get('warp')) * 10; i++) sim.
 initWFPeople(scene, 80);
 const persons: Person[] = [];
 let follow = false;
+const iconTex = (ch: string) => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d')!; g.font = '48px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, 32, 36); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
+const ICONS = { sick: iconTex('🤢'), hurt: iconTex('🩹') };
+const statusIcons = new Map<number, THREE.Sprite>();
+function statusIcon(i: number, kind: 'sick' | 'hurt' | null, pos: THREE.Vector3, t: number) {
+  let sp = statusIcons.get(i);
+  if (!kind) { if (sp) sp.visible = false; return; }
+  if (!sp) { sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: ICONS[kind], transparent: true, depthWrite: false })); sp.scale.set(0.7, 0.7, 1); scene.add(sp); statusIcons.set(i, sp); }
+  (sp.material as THREE.SpriteMaterial).map = ICONS[kind]; sp.visible = true; sp.position.set(pos.x, pos.y + 2.2 + Math.sin(t * 3 + i) * 0.08, pos.z);
+}
 let selected = qs.has('sel') ? Number(qs.get('sel')) : -1; let selB = qs.has('selb') ? Number(qs.get('selb')) : -1;
 const prng = makeRng(seed ^ 0x9e0b);
 for (const r of sim.residents) {
@@ -566,7 +575,7 @@ function frame() {
   const anim = Math.max(speed, 0.0001);
   while (persons.length < sim.residents.length) { const r = sim.residents[persons.length]; const np = new Person(rollLook(prng, r.role)); scene.add(np.root); persons.push(np); }
   sim.residents.forEach((r, i) => {
-    if (r.gone) return;
+    if (r.gone) { statusIcon(i, null, persons[i]?.root.position ?? new THREE.Vector3(), 0); return; }
     const p = persons[i];
     let x = r.px + (r.x - r.px) * alpha, z = r.pz + (r.z - r.pz) * alpha;
     if (snapOff && i < snapOff.length) { const k = Math.max(0, 1 - (elapsed - snapStart) / snapDur); if (k > 0) { x += (snapOff[i].x - x) * k; z += (snapOff[i].z - z) * k; } else snapOff = null; }
@@ -575,6 +584,7 @@ function frame() {
     let d = r.heading - cur; while (d > Math.PI) d -= 6.283; while (d < -Math.PI) d += 6.283;
     const ny = cur + d * Math.min(1, dt * 8); yaw.set(p, ny); p.root.rotation.y = ny;
     p.act = r.act === 'fight' ? 'wood' : r.act;
+    statusIcon(i, inSample ? null : r.sick ? 'sick' : (sim.raid.stage === 'attack' && r.hp !== undefined && r.hp < 50 ? 'hurt' : null), p.root.position, elapsed);
     p.animate(dt * Math.min(anim, 3), r.moving * (speed > 0 ? 1 : 0), elapsed);
   });
   lineup.forEach((p, i) => { p.act = i % 5 === 3 ? 'wood' : i % 5 === 4 ? 'build' : 'wander'; p.animate(dt, i % 2 === 0 && i % 5 < 3 ? 1 : 0, elapsed); });

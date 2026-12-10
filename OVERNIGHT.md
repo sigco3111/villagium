@@ -26,3 +26,6 @@ Personality now mechanical: hardworking work x1.12, curious forage x1.2, kind/sh
 
 ## E5 observation tools (cand 11)
 History graph and chronicle already existed; added camera follow link in resident panel (toggle, smooth). No sim change.
+
+## E6 ambience/status icons (cand 12, part)
+Head-top status icons: sick (plague) always, hurt only during raid attack (hp never regenerates in sim, so not shown afterwards). Emoji canvas sprites, no external assets. No sim change.
