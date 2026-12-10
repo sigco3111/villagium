@@ -38,3 +38,6 @@ With a market: daily sell of stock above 85% cap (down to 70%) for coin at 60% o
 
 ## E9 raid variety (cand 7)
 Raid kinds by day hash (no rng): thief (day>=15, size x0.6, faster, steals 35% food, no building damage), arson (day>=40, extra damage and wood loss, worse with no well within 9), raid (default). New toasts and sounds. Soak 450d seed1 pop 79, seed3 pop 84.
+
+## E10 reputation and rumours (cand 10)
+rep 0-100 (start 50): +0.4/day mood>=60, -0.6 food<10, -0.5 sick>=4, -0.3 fear>=3, +4 raid win, -3 raid death. Crossing 75/25 writes a rumour line in the chronicle. Sways sell/buy prices. Coin sink: paid feast at 300 coin (12 day cooldown). Coin still piles up (about 10k by day 120). Soak 450d seed1 pop 79, seed3 pop 86.
