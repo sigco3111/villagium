@@ -139,15 +139,15 @@ body[data-raid='attack']::after { box-shadow: inset 0 0 120px 24px rgba(220, 50,
   body.raid-warn #panel, body.raid-atk #panel { top: 190px; }
 }
 /* Chronicle filters remain visible while the timeline is scrolled. */
-#chron { overflow: hidden; padding: 0; background: rgba(20,24,28,.94); touch-action: pan-y; }
+#chron { display: flex; flex-direction: column; overflow: hidden; padding: 0; background: rgba(20,24,28,.94); touch-action: pan-y; }
 #chron[hidden] { display: none; }
-.chron-head { padding: 7px 8px 5px; border-bottom: 1px solid var(--line); }
+.chron-head { flex: 0 0 auto; padding: 7px 8px 5px; border-bottom: 1px solid var(--line); }
 .chron-head .chron-export { min-height: 29px; padding: 3px 7px; color: var(--brass); }
 .chron-head .chron-export:disabled { opacity: .42; cursor: default; }
 .chron-filters { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 3px; margin-top: 5px; }
 .chron-filters button { min-height: 31px; padding: 3px 0; font-size: 11px; }
 .chron-filters button[aria-pressed=true] { background: rgba(200,160,80,.19); }
-.chron-list { max-height: calc(42dvh - 100px); min-height: 66px; padding: 4px 8px; overflow: auto; overscroll-behavior: contain; touch-action: pan-y; }
+.chron-list { min-height: 0; padding: 4px 8px; overflow: auto; overscroll-behavior: contain; touch-action: pan-y; }
 #chron .ce { grid-template-columns: 34px minmax(0,1fr) auto; width: 100%; align-items: baseline; min-height: 32px; padding: 6px 3px; text-align: left; font-size: 12px; }
 #chron button.ce { background: transparent; border-right: none; border-left: none; border-bottom: none; }
 #chron button.ce:hover, #chron button.ce:focus-visible { background: rgba(200,160,80,.13); }
@@ -155,7 +155,7 @@ body[data-raid='attack']::after { box-shadow: inset 0 0 120px 24px rgba(220, 50,
 #chron .ce-tag.danger { color: #e8a29a; }
 #chron .ce-tag.people { color: #b0d4a4; }
 #chron .ce-tag.foreign { color: #a2c6e0; }
-@media (max-width: 520px) { #chron { max-height: 50dvh; width: calc(100vw - 20px); } body.chron-open #panel { display: none; } .chron-list { max-height: calc(50dvh - 101px); } .chron-filters button { min-height: 36px; } }
+@media (max-width: 520px) { #chron { max-height: 50dvh; width: calc(100vw - 20px); } body.chron-open #panel { display: none; } .chron-filters button { min-height: 36px; } }
 #panel { background: rgba(20,24,28,.92); touch-action: pan-y; overscroll-behavior: contain; }
 #panel[hidden] { display: none; }
 .panel-controls { display: flex; gap: 5px; padding-bottom: 5px; margin-bottom: 6px; border-bottom: 1px solid var(--line); }
@@ -215,7 +215,6 @@ button:focus-visible { outline: 2px solid #f1d78f; outline-offset: -3px; }
   #dash .tabs button { min-height: 28px; }
   #dash .dash-body { max-height: calc(100dvh - 204px); }
   #dash.has-trend .dash-body { max-height: calc(100dvh - 238px); }
-  .chron-list { max-height: calc(100dvh - 237px); }
 }
 @media (min-width: 521px) and (max-width: 899px) and (orientation: landscape) and (max-height: 510px) {
   #note { display: none; }

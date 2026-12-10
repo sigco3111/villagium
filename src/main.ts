@@ -618,6 +618,10 @@ $('btn-q').onclick = () => { applyQuality(quality === 'high' ? 'low' : 'high'); 
 applyQuality(quality);
 $('btn-iv').onclick = () => { ivOpen = !ivOpen; if (ivOpen && !wide()) { chronOpen = false; dashOpen = false; renderDash(true); } renderChron(true); renderIv(true); };
 let chronOpen = qs.has('chron'), chronSig = '', chronFilter: Category = 'all', chronQuery = '';
+if (!wide() && Number(dashOpen) + Number(ivOpen) + Number(chronOpen) > 1) {
+  if (chronOpen) { dashOpen = false; ivOpen = false; }
+  else if (dashOpen) ivOpen = false;
+}
 const chronRoot = $('chron');
 chronRoot.onclick = (e) => {
   const target = e.target as HTMLElement;
@@ -629,7 +633,11 @@ chronRoot.onclick = (e) => {
 };
 chronRoot.addEventListener('input', (e) => {
   const input = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-q]');
-  if (input) { chronQuery = input.value; renderChron(true); }
+  if (input) {
+    chronQuery = input.value;
+    chronRoot.querySelector('.chron-list')?.scrollTo(0, 0);
+    renderChron(true);
+  }
 });
 function exportBook() {
   const k = lang === 'ko', al = sim.alive.filter((r) => r.visitUntil === undefined), roles: Record<string, number> = {}; al.forEach((r) => { roles[r.role] = (roles[r.role] ?? 0) + 1; });
