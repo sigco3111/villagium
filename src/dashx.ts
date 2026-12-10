@@ -63,7 +63,7 @@ export function dashTab(sim: Sim, lang: Lang, tab: Tab, ui: Ui): string {
   const k = lang === 'ko', d = t(lang), L = (a: string, b: string) => (k ? a : b);
   const al = sim.alive.filter((r) => r.visitUntil === undefined), H = sim.hist, last = H[H.length - 1], prev = H[H.length - 2];
   const rl = (r: string) => (ROLE_LABEL[lang] as Record<string, string>)[r] ?? r;
-  const delta = (i: number) => (last && prev ? last[i] - prev[i] : undefined);
+  const delta = (i: number) => last && prev && last[0] === prev[0] + 1 && Number.isFinite(last[i]) && Number.isFinite(prev[i]) ? last[i] - prev[i] : undefined;
   const sg = (v: number | undefined) => v === undefined ? '–' : (v > 0 ? '+' : '') + Math.round(v * 10) / 10;
   const since = `<div class="hint">${L(`기록 시작: ${sim.stats.from}일차`, `Tracking since day ${sim.stats.from}`)}</div>`;
   if (tab === 'pop') {
@@ -104,7 +104,9 @@ export function dashTab(sim: Sim, lang: Lang, tab: Tab, ui: Ui): string {
     const one = (name: string, v: number, i: number, col?: string) => {
       const change = delta(i);
       const runway = v <= 0 ? `0${dayU(k)}` : change === undefined || change >= 0 ? '–' : `${(v / -change).toFixed(1)}${dayU(k)}`;
-      return (col ? bar(name, v / cap * 100, col, String(Math.round(v))) : row(name, String(Math.round(v)))) + `<div class="why">${L('직전 일간 증감', 'Last daily change')} ${sg(change)} · ${L('고갈까지(추정)', 'Time to zero (est.)')} ${runway}</div>`;
+      const shown = Math.round(v * 10) / 10;
+      const headroom = col ? `<div class="sub">${L('남은 저장 여유', 'Storage headroom')} ${Math.max(0, Math.round((cap - shown) * 10) / 10)}</div>` : '';
+      return (col ? bar(name, v / cap * 100, col, `${shown}/${cap}`) : row(name, String(Math.round(v)))) + headroom + `<div class="why">${L('직전 일간 증감', 'Last daily change')} ${sg(change)} · ${L('고갈까지(추정)', 'Time to zero (est.)')} ${runway}</div>`;
     };
     const trees = sim.eco.filter((n) => n.kind === 'tree');
     const mature = trees.filter((n) => n.v >= 1).length;
@@ -114,8 +116,8 @@ export function dashTab(sim: Sim, lang: Lang, tab: Tab, ui: Ui): string {
     const available = (ns: typeof geology) => ns.filter((n) => !n.ex && n.v > 0).length;
     const weather = sim.weather === 'clear' ? L('맑음', 'Clear') : d.weather[sim.weather];
     const fauna = chart('wildlife', '17:#e8d27a,16:#8fcf6a', [['#e8d27a', L('사슴', 'Deer')], ['#8fcf6a', L('가축', 'Herd')]]);
-    return `<h4>${L('재고 · 창고 한도', 'Stock · Storage cap')} ${cap}</h4>` + one(d.res.food, R.food, 2, '#e8d27a') + one(d.res.wood, R.wood, 3, '#c98f5a') + one(d.res.stone, R.stone, 4, '#9fb4c8') + one(d.res.tools, R.tools, 5) + one(L('금화', 'Coin'), sim.coin, 6) +
-      `<div class="hint">${L('감소 중인 항목만 직전 하루와 같은 속도로 줄어든다고 가정합니다.', 'For declining stocks only, based on the last full day.')}</div>` +
+    return `<h4>${L('재고 · 자원별 창고 한도', 'Stock · Cap per resource')}</h4>` + one(d.res.food, R.food, 2, '#e8d27a') + one(d.res.wood, R.wood, 3, '#c98f5a') + one(d.res.stone, R.stone, 4, '#9fb4c8') + one(d.res.tools, R.tools, 5) + one(L('금화', 'Coin'), sim.coin, 6) +
+      `<div class="hint">${L('연속된 최근 두 표본으로 비교합니다. 날짜가 건너뛰면 증감과 고갈 추정을 표시하지 않습니다.', 'Compares the latest two samples only when they are on consecutive days. Changes and depletion estimates are omitted across gaps.')}</div>` +
       `<h4>${L('자원 추이', 'Stock over time')}</h4>` + chart('res', '2:#e8d27a,3:#c98f5a,4:#9fb4c8,5:#8fcf6a', [['#e8d27a', d.res.food], ['#c98f5a', d.res.wood], ['#9fb4c8', d.res.stone], ['#8fcf6a', d.res.tools]]) +
       `<h4>${L('생태와 계절', 'Ecology and season')}</h4>` + row(L('날씨', 'Weather'), `${d.seasons[sim.season]} · ${weather}`) + row(L('농사 계절 계수', 'Seasonal crop factor'), `${Math.round(FARM_SEASON[sim.season] * 100)}%`) +
       row(L('성숙한 나무 / 시작 대비', 'Mature trees / vs. start'), `${mature} / ${Math.round(mature / sim.treeBase * 100)}%`) + row(L('자라는 나무', 'Growing trees'), String(growing)) + row(L('활성 돌무더기 / 전체', 'Active stone deposits / total'), `${available(geology)}/${geology.length}`) + row(L('활성 덤불 / 전체', 'Active forage bushes / total'), `${available(forage)}/${forage.length}`) +

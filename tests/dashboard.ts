@@ -134,3 +134,15 @@ drawDashCharts(root as unknown as HTMLElement, resumed, 'en', 7);
 assert.equal(summary.textContent, 'D1 → D6 · 3 of 6 days recorded');
 assert.equal(calls.filter(k => k === 'lineTo').length, 6); // five grid lines, one real segment
 assert.equal(calls.filter(k => k === 'arc').length, 1); // isolated first sample
+
+const sampleBeforeGap = [...firstSample]; sampleBeforeGap[2] = 100; sampleBeforeGap[6] = 10;
+const sampleAfterGap = [...gapSample]; sampleAfterGap[2] = 40; sampleAfterGap[6] = 5;
+resumed.hist = [sampleBeforeGap, sampleAfterGap];
+resumed.res.food = 40;
+const stock = () => dashTab(resumed, 'en', 'res', {fem: () => undefined});
+assert.match(stock(), new RegExp(`40/${resumed.cap()}`));
+assert.match(stock(), new RegExp(`Storage headroom ${resumed.cap() - 40}`));
+assert.match(stock(), /Last daily change – · Time to zero \(est\.\) –/);
+assert.match(dashTab(resumed, 'en', 'eco', {fem: () => undefined}), /Last daily change<\/span><b>–/);
+sampleAfterGap[0] = 2;
+assert.match(stock(), /Last daily change -60 · Time to zero \(est\.\) 0.7d/);
