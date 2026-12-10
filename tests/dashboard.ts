@@ -107,3 +107,15 @@ assert.match(raidLog(false), /12d · Arson · Raiders 4<\/strong><span class="ra
 assert.equal((raidLog(false).match(/class="raid-result /g) ?? []).length, 10);
 assert.match(raidLog(true), /aria-expanded="true" aria-controls="raid-log-list">Show latest 10 only/);
 assert.equal((raidLog(true).match(/class="raid-result /g) ?? []).length, 12);
+
+const goals = () => dashTab(resumed, 'en', 'goal', { fem: () => undefined });
+resumed.over = false;
+resumed.quest = { k: 'stock', goal: 200, end: 60 };
+resumed.res.food = 199.9;
+assert.match(goals(), /Through day 60/);
+assert.match(goals(), /199\/200/);
+resumed.quest = null;
+resumed.qNext = resumed.gameDay + 2;
+assert.match(goals(), new RegExp(`Next goal no earlier than day ${resumed.qNext}`));
+resumed.over = true;
+assert.match(goals(), /Village ended/);
