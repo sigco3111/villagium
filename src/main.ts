@@ -17,7 +17,7 @@ import { FOOTPRINT, KINDS, makeBuilding } from './gfx/buildings';
 import { Sim, SaveData, DAY_SECONDS, Bld, Focus, INF_CAP, NB_INFO } from './sim/sim';
 import { dashHTML, buildingHTML, residentExtra } from './dash';
 import { CATEGORIES, categoryNames, chronCategory, chronLine, type Category } from './chronicle';
-import { TABS, tabBar, dashTab, drawDashCharts, type Tab } from './dashx';
+import { TABS, TREND_RANGES, tabBar, dashTab, drawDashCharts, trendControls, type Tab, type TrendRange } from './dashx';
 import { Life } from './gfx/life';
 import { Lang, NAMES, ROLE_LABEL, t } from './i18n';
 
@@ -444,11 +444,14 @@ residentPanel.onclick = (event) => {
   if (link.dataset.bld !== undefined) { selB = Number(link.dataset.bld); selected = -1; follow = false; }
   renderPanel();
 };
-let dashOpen = qs.has('dash'), dashSig = '', dashTabId: Tab = 'ov';
+let dashOpen = qs.has('dash'), dashSig = '', dashTabId: Tab = 'ov', dashRange: TrendRange = 30;
+const trendTabs: readonly Tab[] = ['pop', 'res', 'dip', 'eco', 'stat'];
 $('dash').onclick = (ev) => {
   const el = ev.target as HTMLElement;
   const tab = el.closest<HTMLButtonElement>('button[data-tab]')?.dataset.tab as Tab | undefined;
   if (tab && TABS.includes(tab)) { dashTabId = tab; $('dash').querySelector('.dash-body')?.scrollTo(0, 0); renderDash(true); }
+  const range = Number(el.closest<HTMLButtonElement>('button[data-range]')?.dataset.range) as TrendRange;
+  if (TREND_RANGES.includes(range)) { dashRange = range; renderDash(true); }
   const id = Number(el.closest<HTMLButtonElement>('button[data-res]')?.dataset.res);
   if (Number.isInteger(id) && sim.residents[id] && !sim.residents[id].gone) {
     selected = id; selB = -1; follow = false;
@@ -467,14 +470,18 @@ function renderDash(force = false) {
   if (el.hidden) { dashSig = ''; return; }
   const sig = `${lang}:${dashTabId}:${sim.gameDay}:${Math.floor(sim.time / 4)}`; if (!force && sig === dashSig) return; dashSig = sig;
   if (!el.querySelector('.dash-body') || el.dataset.lang !== lang) {
-    el.innerHTML = `${tabBar(dashTabId, lang)}<div class="dash-body"></div>`; el.dataset.lang = lang;
+    el.innerHTML = `${tabBar(dashTabId, lang)}${trendControls(lang, dashRange)}<div class="dash-body"></div>`; el.dataset.lang = lang;
   }
   el.querySelectorAll<HTMLButtonElement>('button[data-tab]').forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.tab === dashTabId)); });
+  const ranges = el.querySelector<HTMLElement>('.trend-ranges')!;
+  ranges.hidden = !trendTabs.includes(dashTabId);
+  el.classList.toggle('has-trend', !ranges.hidden);
+  ranges.querySelectorAll<HTMLButtonElement>('[data-range]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.range) === dashRange)));
   const panel = el.querySelector<HTMLElement>('.dash-body')!;
   const scroll = panel.scrollTop;
   panel.innerHTML = (dashTabId === 'ov' ? dashHTML(sim, lang) : dashTab(sim, lang, dashTabId, { fem: (id) => persons[id]?.look.female }));
   panel.scrollTop = scroll;
-  drawDashCharts(panel, sim, lang);
+  drawDashCharts(panel, sim, lang, dashRange);
 }
 const wide = () => window.matchMedia('(min-width: 900px)').matches; // PC: status and chronicle panels can both be open
 $('btn-dash').onclick = () => { dashOpen = !dashOpen; if (dashOpen) { if (!wide()) { chronOpen = false; ivOpen = false; } renderIv(true); renderChron(true); } renderDash(true); };

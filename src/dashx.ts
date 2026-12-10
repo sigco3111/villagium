@@ -9,7 +9,14 @@ export const tabBar = (tab: Tab, lang: Lang) => `<div class="tabs">${TABS.map((k
 const bar = (label: string, v: number, col = 'var(--brass)', val = '') => `<div class="bar"><span>${label}</span><i><u style="width:${Math.max(0, Math.min(100, Math.round(v)))}%;background:${col}"></u></i><em>${val}</em></div>`;
 const row = (a: string, b: string) => `<div class="kv"><span>${a}</span><b>${b}</b></div>`;
 const chips = (xs: string[]) => `<div class="chips">${xs.map((x) => `<b class="chip">${x}</b>`).join('')}</div>`;
-const chart = (id: string, series: string, legend: [string, string][]) => `<canvas class="dcx" data-chart="${id}" data-series="${series}" width="320" height="110"></canvas><div class="legend">${legend.map(([c, n]) => `<span style="color:${c}">■ ${n}</span>`).join('')}</div>`;
+export const TREND_RANGES = [7, 30, 90, 360] as const;
+export type TrendRange = (typeof TREND_RANGES)[number];
+export function trendRows(history: number[][], days: TrendRange) {
+  const last = history[history.length - 1];
+  return last ? history.filter((r) => r[0] > last[0] - days) : [];
+}
+const chart = (id: string, series: string, legend: [string, string][]) => `<canvas class="dcx" data-chart="${id}" data-series="${series}" width="320" height="110" aria-hidden="true"></canvas><div class="dcx-summary"></div><div class="legend">${legend.map(([c, n]) => `<span style="color:${c}">■ ${n}</span>`).join('')}</div>`;
+export const trendControls = (lang: Lang, range: TrendRange) => `<div class="trend-ranges" role="group" aria-label="${lang === 'ko' ? '추이 기간' : 'Trend window'}"><span>${lang === 'ko' ? '추이 기간' : 'Trend window'}</span>${TREND_RANGES.map((n) => `<button data-range="${n}" aria-pressed="${n === range}">${n}${lang === 'ko' ? '일' : 'd'}</button>`).join('')}</div>`;
 const moodCol = (v: number) => (v > 60 ? '#7ab36a' : v > 35 ? '#c8a050' : '#c8625a');
 const dayU = (k: boolean) => (k ? '일' : 'd');
 
@@ -119,15 +126,24 @@ function prodChips(sim: Sim, lang: Lang): string[] {
 }
 
 /** line charts over the saved per-day history (columns see Sim.hist) */
-export function drawDashCharts(root: HTMLElement, sim: Sim, lang: Lang) {
-  const history = sim.hist;
+export function drawDashCharts(root: HTMLElement, sim: Sim, lang: Lang, range: TrendRange) {
+  const history = trendRows(sim.hist, range);
   root.querySelectorAll<HTMLCanvasElement>('canvas.dcx').forEach((cv) => {
     const g = cv.getContext('2d'); if (!g) return;
     const w = cv.width, h = cv.height, x1 = 30, x2 = w - 12, y1 = 11, y2 = h - 19;
     const day = (n: number) => lang === 'ko' ? `${n}일` : `D${n}`;
     g.clearRect(0, 0, w, h); g.font = '10px sans-serif'; g.fillStyle = '#d2cbb8';
-    if (history.length < 2) { g.fillText(lang === 'ko' ? '이틀치 기록부터 추이가 표시됩니다.' : 'Trends need two days of data.', 10, 22); return; }
+    const summary = cv.nextElementSibling as HTMLElement;
+    const legend = summary.nextElementSibling as HTMLElement;
+    if (!history.length) { summary.textContent = lang === 'ko' ? '저장된 일별 기록이 아직 없습니다.' : 'No daily samples have been saved yet.'; return; }
     const series = (cv.dataset.series ?? '').split(',').map((s) => { const [n, color] = s.split(':'); return { i: Number(n), color }; });
+    const first = history[0], last = history[history.length - 1];
+    summary.textContent = first === last ? day(first[0]) : `${day(first[0])} → ${day(last[0])}`;
+    for (const [j, {i}] of series.entries()) {
+      const item = legend.children[j];
+      if (item) item.append(first === last ? ` ${last[i]}` : ` ${first[i]} → ${last[i]}`);
+    }
+    if (history.length < 2) { g.fillText(lang === 'ko' ? '이틀치 기록부터 추이가 표시됩니다.' : 'Trends need two days of data.', 10, 22); return; }
     const max = Math.max(4, ...history.flatMap((r) => series.map(({i}) => r[i])));
     const unit = 10 ** Math.floor(Math.log10(max / 4));
     const top = ['stat', 'nb', 'rep'].includes(cv.dataset.chart ?? '') ? 100 : Math.ceil(max / (4 * unit)) * 4 * unit;
@@ -138,7 +154,7 @@ export function drawDashCharts(root: HTMLElement, sim: Sim, lang: Lang) {
     }
     for (const {i, color} of series) {
       g.strokeStyle = color; g.lineWidth = 2; g.beginPath();
-      history.forEach((r, j) => { const x = x1 + (j / (history.length - 1)) * (x2 - x1), y = y2 - (r[i] / top) * (y2 - y1); j ? g.lineTo(x, y) : g.moveTo(x, y); });
+      history.forEach((r, j) => { const x = x1 + ((r[0] - first[0]) / (last[0] - first[0])) * (x2 - x1), y = y2 - (r[i] / top) * (y2 - y1); j ? g.lineTo(x, y) : g.moveTo(x, y); });
       g.stroke();
     }
     g.textAlign = 'left'; g.fillText(day(history[0][0]), x1, h - 4);

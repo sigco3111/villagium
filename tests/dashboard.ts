@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { Sim, DAY_SECONDS, type SaveData } from '../src/sim/sim';
 import { Terrain } from '../src/gfx/terrain';
 import { chronCategory, chronLine } from '../src/chronicle';
-import { dashTab, TABS } from '../src/dashx';
+import { dashTab, TABS, trendRows } from '../src/dashx';
 
 const s = new Sim(new Terrain(1), 1, 'Dashboard test');
 const historic = JSON.parse(JSON.stringify(s.save())) as SaveData;
@@ -44,3 +44,8 @@ assert.doesNotMatch(chronLine({d: 23, k: 'died', a: 2}, 'en'), /defend|raid/);
 assert.equal(chronCategory('gift0'), 'foreign');
 assert.doesNotMatch(chronLine({d: 30, k: 'baby', a: 2, b: 3}, 'ko'), /\{[ab]\}| 3/);
 console.log('Dashboard save migration, currency reconciliation, raid records, and bilingual rendering passed');
+
+assert.deepEqual(trendRows([], 7), []);
+assert.deepEqual(trendRows([[1], [4], [5], [11]], 7), [[5], [11]]);
+assert.equal(trendRows(s.hist, 7).length, 7);
+assert.equal(trendRows(s.hist, 360).length, s.hist.length);
