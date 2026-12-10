@@ -6,6 +6,27 @@ export class Life {
   private birdMat = new THREE.MeshBasicMaterial({ color: 0x2a2f36, side: THREE.DoubleSide, transparent: true, opacity: 1 });
   private poleMat = new THREE.MeshLambertMaterial({ color: 0x5a4632 });
   private flagGeo = new THREE.PlaneGeometry(1.1, 0.6, 8, 1);
+  private deer: THREE.Group[] = [];
+  /** wild deer grazing in the forest ring, one per head in the sim's wildlife count; they drift slowly and keep apart */
+  setDeer(n: number, t: number, heightAt: (x: number, z: number) => number, isLand: (x: number, z: number) => boolean, hide: boolean) {
+    n = Math.min(24, Math.max(0, Math.round(n)));
+    while (this.deer.length < n) {
+      const g = new THREE.Group(), body = new THREE.MeshLambertMaterial({ color: 0x9a6a3c });
+      const b = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.5, 0.4), body); b.position.y = 0.62;
+      const h = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.26), body); h.position.set(0.55, 0.95, 0);
+      for (const [x, z] of [[-0.3, -0.14], [-0.3, 0.14], [0.3, -0.14], [0.3, 0.14]]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.45, 0.1), body); l.position.set(x, 0.22, z); g.add(l); }
+      g.add(b, h); const i = this.deer.length;
+      g.userData = { a: i * 2.399, r: 26 + (i % 5) * 3.2, o: i * 1.3 }; this.group.add(g); this.deer.push(g);
+    }
+    this.deer.forEach((g, i) => {
+      g.visible = i < n && !hide; if (!g.visible) return;
+      const u = g.userData as { a: number; r: number; o: number };
+      const a = u.a + Math.sin(t * 0.02 + u.o) * 0.35, rad = u.r + Math.sin(t * 0.031 + u.o * 2) * 2.5;
+      const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
+      if (!isLand(x, z)) { g.visible = false; return; }
+      g.position.set(x, heightAt(x, z), z); g.rotation.y = -(a + Math.PI / 2) + Math.sin(t * 0.4 + u.o) * 0.6; g.rotation.z = 0;
+    });
+  }
   constructor(n = 12) {
     const g = new THREE.BufferGeometry();
     // two wing triangles, a flat V seen from above; flapped by scaling Y in update

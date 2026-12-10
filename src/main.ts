@@ -555,6 +555,7 @@ function frame() {
   roadMat.color.setHex(0x8a7650).multiplyScalar(1 - Math.min(0.72, sky.night * 1.1)); lampMat.opacity = Math.max(0, Math.min(1, (sky.night - 0.12) * 1.8));
   { const fg = scene.fog as THREE.Fog, tf = sim.weather === 'rain' ? 175 : sim.weather === 'snow' ? 150 : 260; fg.far += (tf - fg.far) * Math.min(1, dt * 0.8); }
   life.update(elapsed, focus.x, focus.z, sky.night, sim.weather !== 'clear', sim.weather === 'rain' ? 1 : sim.weather === 'snow' ? 0.5 : 0);
+  life.setDeer(sim.game, elapsed, (x, z) => terrain.heightAt(x, z), (x, z) => terrain.isLand(x, z), inSample);
   applySeason(sim.season, sim.weather);
   const dayN = sim.gameDay;
   const hh = Math.floor(hour), mm = Math.floor((hour - hh) * 60);
