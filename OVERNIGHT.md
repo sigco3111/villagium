@@ -77,3 +77,7 @@ Mercenaries: 200 coin, during a raid, hit raiders x1.5 for that raid; delegate h
 ## R3-1b raid escalation instead of an extra end rule
 - Removed the 'under 14 after day 30' rule (over2Pop 0). Raids now ramp up from day 18: esc = min(1.3, (day-18)*0.12), scaled down by defence (x max(0.35, 1-0.12*(drill+fort))). Raid size x(1+esc), raid gap /(1+0.6 esc). Drill and palisade go to 5 levels. Dashboard shows a threat level chip.
 - Soaks: no intervention over at 18-34 days on 12/12 seeds (22-26 typical, s5 34, s7 32). Delegate 300 days alive on seeds 1-7.
+
+## R3-2 neighbour villages
+- Two neighbours (Pinewood, Riverford) with goodwill 0-100 (start 30, fades 0.6/day). Gift = 120 coin, +18 goodwill, +1.5 rep (buttons in the intervention panel, delegate auto-gifts when coin >= 400). Goodwill >= 55 at a raid warning: neighbours send sellswords for that raid (once per 12 days). Saved (nb, nbAid). Dashboard chips show goodwill.
+- Soaks: no intervention 18-34 days on 12/12; delegate 300 days alive on seeds 1-6 (pop 73-93, coin now spent instead of piling up).
