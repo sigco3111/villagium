@@ -462,7 +462,7 @@ function renderIv(force = false) {
   el.hidden = !ivOpen || inSample; document.body.classList.toggle('iv-open', ivOpen && !inSample);
   if (el.hidden) return;
   const pol = sim.policy;
-  const sig = [lang, pol.delegate, ...Object.values(pol.jobs), ...Object.values(pol.res), ...Object.values(pol.build)].join();
+  const sig = [lang, sim.drill, sim.fort, pol.delegate, ...Object.values(pol.jobs), ...Object.values(pol.res), ...Object.values(pol.build)].join();
   if (!force && sig === ivSig) return;
   if (!force && el.contains(document.activeElement) && document.activeElement instanceof HTMLInputElement && !pol.delegate) return; // never rebuild under the user's finger
   ivSig = sig;
@@ -470,13 +470,15 @@ function renderIv(force = false) {
   el.innerHTML = `<h3>${T.title}</h3><div class="hint">${T.note}</div>
   <button class="act" data-dg="1" aria-pressed="${pol.delegate}">${T.deleg}<small>${pol.delegate ? T.delegOn : T.delegOff}</small></button>
   ${grp(T.jobs, 'jobs', ['farm', 'gather', 'guard'])}${grp(T.res, 'res', ['food', 'wood', 'stone'])}${grp(T.bld, 'build', ['house', 'prod', 'defense', 'leisure'])}
-  <h4>${T.presets}</h4><div class="row"><button data-pre="calm">${T.calm}</button><button data-pre="defense">${T.defp}</button><button data-pre="recover">${T.rec}</button></div>`;
+  <h4>${T.presets}</h4><div class="row"><button data-pre="calm">${T.calm}</button><button data-pre="defense">${T.defp}</button><button data-pre="recover">${T.rec}</button></div>
+  <h4>${lang === 'ko' ? '방어 강화 (영향력 20 + 자원)' : 'Defence upgrades (20 influence + resources)'}</h4><div class="row"><button data-up="drill">${lang === 'ko' ? `경비대 훈련 ${sim.drill}/3` : `Guard drill ${sim.drill}/3`}<small>${lang === 'ko' ? `석재 ${40 * (sim.drill + 1)} 목재 ${20 * (sim.drill + 1)}` : `stone ${40 * (sim.drill + 1)} wood ${20 * (sim.drill + 1)}`}</small></button><button data-up="fort">${lang === 'ko' ? `방책 보강 ${sim.fort}/3` : `Palisade ${sim.fort}/3`}<small>${lang === 'ko' ? `목재 ${60 * (sim.fort + 1)} 석재 ${30 * (sim.fort + 1)}` : `wood ${60 * (sim.fort + 1)} stone ${30 * (sim.fort + 1)}`}</small></button></div>`;
   el.querySelectorAll<HTMLInputElement>('input[type=range]').forEach((inp) => {
     inp.oninput = () => { (pol[inp.dataset.g as 'jobs'] as Record<string, number>)[inp.dataset.k!] = Number(inp.value); (inp.nextElementSibling as HTMLElement).textContent = inp.value; };
   });
   el.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.onclick = () => {
     if (b.dataset.dg) sim.setDelegate(!pol.delegate);
     if (b.dataset.pre) sim.applyPreset(b.dataset.pre as 'calm');
+    if (b.dataset.up === 'drill') sim.trainGuard(); if (b.dataset.up === 'fort') sim.buildFort();
     renderIv(true);
   });
 }

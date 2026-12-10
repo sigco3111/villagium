@@ -47,3 +47,6 @@ Winter wolf packs (2-4) in ~60% of winters after day 30, derived from date (no s
 
 ## E12 family and generations (cand 9)
 Bonded adult housemates have a child (6%/day check, needs pop<85% of cap, food>=60, no raid). Children grow up at 40 days (villager), adults become elders at 260 days, elders die of old age (0.4%/day after 300 days). Model rebuilt on role change. Soak: seed1 450d pop 86, seed3 450d pop 80 (elders 13, children 0-3).
+
+## R2-A balance + intervention (user 16:43)
+TUNE defaults: first raid day 12, gap x0.6, size x2 (cap 24), no raid death cap, raider hp 60, damage x2.5, migrants blocked while fear>=2 or rep<=30, raids even on tiny hamlets, game over when <6 residents after day 12. New: guard drill (3 levels) and palisade (3 levels), buttons in the intervention panel (20 influence + resources); delegate mode buys them automatically. hard.ts measures: no intervention over@21-28 on seeds 1-6 (limit 30); delegate alive 300d (pop 52/31 seeds 3,4; 75/49 seeds 1,2 with a harsher test config), 450d seeds 1,5 pop 73/81.
