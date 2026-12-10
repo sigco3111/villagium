@@ -148,3 +148,4 @@ sampleAfterGap[0] = 2;
 assert.match(stock(), /Last daily change -60 · Time to zero \(est\.\) 0.7d/);
 assert.match(stock(), new RegExp(`Base 80 \\+ ${resumed.count('store')} finished storehouses × 120 \\+ ${resumed.count('market')} finished markets × 50 = ${resumed.cap()}`));
 assert.match(stock(), new RegExp(`Tools<\\/span>.*?<em>[0-9.]+/${resumed.cap()}<\\/em>`));
+assert.match(dashTab(resumed, 'en', 'pop', {fem: () => undefined}), new RegExp(`data-res="${distressed.id}"[^>]*>[^<]*<small>[^<]*<br>Hunger 91/100`));

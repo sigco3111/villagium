@@ -73,15 +73,15 @@ export function dashTab(sim: Sim, lang: Lang, tab: Tab, ui: Ui): string {
     const mx = Math.max(1, ...Object.values(roles));
     const mb = [0, 0, 0, 0, 0]; al.forEach((r) => { mb[Math.max(0, Math.min(4, Math.floor(r.mood / 20)))]++; });
     const riskGroups = [
-      { title: L('환자', 'Sick'), test: (r: (typeof al)[number]) => !!r.sick, score: (r: (typeof al)[number]) => r.sick ?? 0 },
-      { title: L('부상', 'Hurt'), test: (r: (typeof al)[number]) => (r.hp ?? 100) < 60, score: (r: (typeof al)[number]) => 100 - (r.hp ?? 100) },
-      { title: L('배고픔', 'Hungry'), test: (r: (typeof al)[number]) => r.hunger > 70, score: (r: (typeof al)[number]) => r.hunger },
-      { title: L('지침', 'Tired'), test: (r: (typeof al)[number]) => r.energy < 25, score: (r: (typeof al)[number]) => 100 - r.energy },
-      { title: L('불만', 'Unhappy'), test: (r: (typeof al)[number]) => r.discontent > 50, score: (r: (typeof al)[number]) => r.discontent },
-      { title: L('집 없음', 'Homeless'), test: (r: (typeof al)[number]) => r.home === 0 && r.role !== 'child', score: (_r: (typeof al)[number]) => 0 },
-    ].map(({ title, test, score }) => ({title, residents: al.filter(test).sort((a,b) => score(b) - score(a) || a.id - b.id)}));
-    const person = (r: (typeof al)[number]) => `<button class="dash-person" data-res="${r.id}">${NAMES[lang][r.nameIdx]}<small>${rl(r.role)} #${r.id}</small></button>`;
-    const watch = riskGroups.filter((g) => g.residents.length).map(({title, residents}) => `<div class="dash-watch"><b>${title} ${residents.length}</b><div>${residents.slice(0, 6).map(person).join('')}${residents.length > 6 ? `<span class="sub">${L(`외 ${residents.length - 6}명`, `+${residents.length - 6} more`)}</span>` : ''}</div></div>`).join('');
+      { title: L('환자', 'Sick'), detail: (r: (typeof al)[number]) => L(`남은 질병 수치 ${r.sick ?? 0}`, `Remaining illness counter ${r.sick ?? 0}`), test: (r: (typeof al)[number]) => !!r.sick, score: (r: (typeof al)[number]) => r.sick ?? 0 },
+      { title: L('부상', 'Hurt'), detail: (r: (typeof al)[number]) => L(`체력 ${Math.floor(r.hp ?? 100)}/100`, `HP ${Math.floor(r.hp ?? 100)}/100`), test: (r: (typeof al)[number]) => (r.hp ?? 100) < 60, score: (r: (typeof al)[number]) => 100 - (r.hp ?? 100) },
+      { title: L('배고픔', 'Hungry'), detail: (r: (typeof al)[number]) => L(`배고픔 ${Math.ceil(r.hunger)}/100`, `Hunger ${Math.ceil(r.hunger)}/100`), test: (r: (typeof al)[number]) => r.hunger > 70, score: (r: (typeof al)[number]) => r.hunger },
+      { title: L('지침', 'Tired'), detail: (r: (typeof al)[number]) => L(`기력 ${Math.floor(r.energy)}/100`, `Energy ${Math.floor(r.energy)}/100`), test: (r: (typeof al)[number]) => r.energy < 25, score: (r: (typeof al)[number]) => 100 - r.energy },
+      { title: L('불만', 'Unhappy'), detail: (r: (typeof al)[number]) => L(`불만 ${Math.ceil(r.discontent)}/100`, `Discontent ${Math.ceil(r.discontent)}/100`), test: (r: (typeof al)[number]) => r.discontent > 50, score: (r: (typeof al)[number]) => r.discontent },
+      { title: L('집 없음', 'Homeless'), detail: () => '', test: (r: (typeof al)[number]) => r.home === 0 && r.role !== 'child', score: (_r: (typeof al)[number]) => 0 },
+    ].map(({ title, test, score, detail }) => ({title, detail, residents: al.filter(test).sort((a,b) => score(b) - score(a) || a.id - b.id)}));
+    const person = (r: (typeof al)[number], detail = '') => `<button class="dash-person" data-res="${r.id}">${NAMES[lang][r.nameIdx]}<small>${rl(r.role)} #${r.id}${detail ? `<br>${detail}` : ''}</small></button>`;
+    const watch = riskGroups.filter((g) => g.residents.length).map(({title, residents, detail}) => `<div class="dash-watch"><b>${title} ${residents.length}</b><div>${residents.slice(0, 6).map((r) => person(r, detail(r))).join('')}${residents.length > 6 ? `<span class="sub">${L(`외 ${residents.length - 6}명`, `+${residents.length - 6} more`)}</span>` : ''}</div></div>`).join('');
     const activity = new Map<(typeof al)[number]['act'], number>();
     for (const r of al) activity.set(r.act, (activity.get(r.act) ?? 0) + 1);
     const moving = al.filter((r) => !r.arrived).length;
