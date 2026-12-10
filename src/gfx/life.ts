@@ -16,7 +16,7 @@ export class Life {
       const h = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.26), body); h.position.set(0.55, 0.95, 0);
       for (const [x, z] of [[-0.3, -0.14], [-0.3, 0.14], [0.3, -0.14], [0.3, 0.14]]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.45, 0.1), body); l.position.set(x, 0.22, z); g.add(l); }
       g.add(b, h); g.scale.setScalar(1.5); const i = this.deer.length;
-      g.userData = { a: i * 2.399, r: 22 + (i % 5) * 2.6, o: i * 1.3 }; this.group.add(g); this.deer.push(g);
+      g.userData = { a: i * 2.399, r: 32 + (i % 4) * 1.6, o: i * 1.3 }; this.group.add(g); this.deer.push(g);
     }
     this.deer.forEach((g, i) => {
       g.visible = i < n && !hide; if (!g.visible) return;
