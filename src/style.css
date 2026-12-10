@@ -184,3 +184,7 @@ body[data-raid='attack']::after { box-shadow: inset 0 0 120px 24px rgba(220, 50,
 #dash .dcx-summary { color: var(--ink2); margin-top: 5px; }
 #dash.has-trend .dash-body { max-height: calc(60dvh - 150px); }
 @media (max-width: 520px) { #dash.has-trend .dash-body { max-height: calc(min(65dvh, 100dvh - 150px) - 172px); } }
+#dash .dash-building-kind { color: var(--ink2); margin: 9px 0 4px; }
+#dash .dash-building-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px; }
+#dash .dash-building { min-height: 40px; padding: 4px 5px; background: transparent; color: var(--brass); }
+#dash .dash-building small { display: block; color: var(--ink2); }

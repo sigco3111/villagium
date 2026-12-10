@@ -1,4 +1,4 @@
-import { CAP, COIN_KEYS, DAY_SECONDS, NB_INFO, TIER_POP, MERC_COST, GIFT_COST, Sim } from './sim/sim';
+import { CAP, COIN_KEYS, DAY_SECONDS, NB_INFO, TIER_POP, MERC_COST, GIFT_COST, Sim, type Bld } from './sim/sim';
 import { NAMES, ROLE_LABEL, t, Lang } from './i18n';
 
 export const TABS = ['ov', 'pop', 'res', 'bld', 'thr', 'dip', 'eco', 'goal', 'stat'] as const;
@@ -61,14 +61,34 @@ export function dashTab(sim: Sim, lang: Lang, tab: Tab, ui: Ui): string {
       `<h4>${L('일일 생산 추정(전문 직업)', 'Daily output (trades, est.)')}</h4>` + chips(prodChips(sim, lang));
   }
   if (tab === 'bld') {
-    const bk: Record<string, { n: number; users: number }> = {}; let sites = 0; const site: string[] = [];
-    for (const b of sim.buildings) { if (b.progress >= 1) { const e = (bk[b.kind] ??= { n: 0, users: 0 }); e.n++; e.users += sim.alive.filter((r) => r.target === b.id && r.arrived && r.act !== 'sleep').length; } else { sites++; site.push(`${d.kinds[b.kind]} ${Math.round(b.progress * 100)}%`); } }
-    const houses = bk.house?.n ?? 0, occ = al.filter((r) => r.home !== 0).length;
-    if (bk.house) bk.house.users = occ;
-    return `<h4>${L('건물 현황', 'Buildings')}</h4>` + Object.entries(bk).map(([kd, e]) => bar(`${(d.kinds as Record<string, string>)[kd]} ×${e.n}`, CAP[kd as 'house'] > 0 ? (e.users / (CAP[kd as 'house'] * e.n)) * 100 : 0, '#c8a050', CAP[kd as 'house'] > 0 ? `${e.users}/${CAP[kd as 'house'] * e.n}` : '')).join('') +
-      row(L('주거 수용', 'Housing'), `${occ}/${houses * CAP.house}`) + row(L('집 없는 주민', 'Homeless'), String(al.filter((r) => r.home === 0 && r.role !== 'child').length)) + row(L('복구가 필요한 피해 점수', 'Damage needing repair'), String(sim.damaged)) + row(L('불타는 지점', 'Fire sites'), String(sim.fires.length)) +
+    const kinds = new Map<Bld['kind'], { buildings: Bld[]; users: number }>();
+    const sites: Bld[] = [];
+    const assigned = new Map<number, number>();
+    for (const r of al) {
+      if (r.target && r.arrived && r.act !== 'sleep') assigned.set(r.target, (assigned.get(r.target) ?? 0) + 1);
+    }
+    for (const b of sim.buildings) {
+      if (b.progress < 1) { sites.push(b); continue; }
+      const group = kinds.get(b.kind) ?? {buildings: [], users: 0};
+      group.buildings.push(b);
+      group.users += assigned.get(b.id) ?? 0;
+      kinds.set(b.kind, group);
+    }
+    const houses = kinds.get('house'), homeCount = new Map<number, number>();
+    const completedHomeIds = new Set(houses?.buildings.map((b) => b.id));
+    for (const r of al) if (completedHomeIds.has(r.home)) homeCount.set(r.home, (homeCount.get(r.home) ?? 0) + 1);
+    const occ = [...homeCount.values()].reduce((a, v) => a + v, 0);
+    if (houses) houses.users = occ;
+    const building = (b: Bld, note = '') => `<button class="dash-building" data-bld="${b.id}">${d.kinds[b.kind]} #${b.id}${note ? `<small>${note}</small>` : ''}</button>`;
+    const buildingLabel = (b: Bld) => b.kind === 'house' ? `${homeCount.get(b.id) ?? 0}/${CAP.house}` : CAP[b.kind] > 0 ? `${assigned.get(b.id) ?? 0}/${CAP[b.kind]}` : '';
+    return `<h4>${L('건물 현황', 'Buildings')}</h4>` + [...kinds].map(([kind, group]) => {
+      const count = group.buildings.length, capacity = CAP[kind] * count;
+      return bar(`${d.kinds[kind]} ×${count}`, capacity ? (group.users / capacity) * 100 : 0, '#c8a050', capacity ? `${group.users}/${capacity}` : '');
+    }).join('') +
+      row(L('주거 수용', 'Housing'), `${occ}/${(houses?.buildings.length ?? 0) * CAP.house}`) + row(L('집 없는 주민', 'Homeless'), String(al.filter((r) => !completedHomeIds.has(r.home) && r.role !== 'child').length)) + row(L('복구가 필요한 피해 점수', 'Damage needing repair'), String(sim.damaged)) + row(L('불타는 지점', 'Fire sites'), String(sim.fires.length)) +
       row(L('마을 단계', 'Tier'), d.tiers[sim.tier]) + row(L('마을 공사 횟수', 'Village works'), String(sim.works)) +
-      `<h4>${L('공사 중', 'Under construction')} (${sites})</h4><div class="why">${site.join(' · ') || L('없음', 'none')}</div>` +
+      `<h4>${L('공사 중', 'Under construction')} (${sites.length})</h4><div class="dash-building-grid">${sites.map((b) => building(b, `${Math.round(b.progress * 100)}%`)).join('') || L('없음', 'none')}</div>` +
+      `<h4>${L('개별 완공 건물', 'Finished buildings')}</h4><div class="hint">${L('건물을 누르면 상세 정보가 열립니다. 숫자는 현재 거주·방문 인원 / 정원입니다.', 'Open a building to see details. Counts show residents or people present / capacity.')}</div>` + [...kinds].map(([kind, {buildings}]) => `<div class="dash-building-kind">${d.kinds[kind]} ×${buildings.length}</div><div class="dash-building-grid">${buildings.map((b) => building(b, buildingLabel(b))).join('')}</div>`).join('') +
       `<h4>${L('방어 시설', 'Defences')}</h4>` + chips([`${L('훈련', 'Drill')} ${sim.drill}/5`, `${L('방책', 'Fort')} ${sim.fort}/5`, `${L('망루', 'Towers')} ${sim.count('tower')}`, `${L('경비', 'Guards')} ${al.filter((r) => r.role === 'guard').length}`]);
   }
   if (tab === 'thr') {

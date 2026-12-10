@@ -445,6 +445,11 @@ residentPanel.onclick = (event) => {
   renderPanel();
 };
 let dashOpen = qs.has('dash'), dashSig = '', dashTabId: Tab = 'ov', dashRange: TrendRange = 30;
+let dashPressed = false;
+$('dash').addEventListener('pointerdown', (event) => { if ((event.target as HTMLElement).closest('.dash-body button')) dashPressed = true; });
+const endDashPress = () => { if (dashPressed) window.setTimeout(() => { dashPressed = false; }, 0); };
+window.addEventListener('pointerup', endDashPress);
+window.addEventListener('pointercancel', endDashPress);
 const trendTabs: readonly Tab[] = ['pop', 'res', 'dip', 'eco', 'stat'];
 $('dash').onclick = (ev) => {
   const el = ev.target as HTMLElement;
@@ -452,6 +457,13 @@ $('dash').onclick = (ev) => {
   if (tab && TABS.includes(tab)) { dashTabId = tab; $('dash').querySelector('.dash-body')?.scrollTo(0, 0); renderDash(true); }
   const range = Number(el.closest<HTMLButtonElement>('button[data-range]')?.dataset.range) as TrendRange;
   if (TREND_RANGES.includes(range)) { dashRange = range; renderDash(true); }
+  const bld = sim.bld(Number(el.closest<HTMLButtonElement>('button[data-bld]')?.dataset.bld));
+  if (bld) {
+    selB = bld.id; selected = -1; follow = false;
+    if (window.matchMedia('(max-width: 520px)').matches) { dashOpen = false; renderDash(true); }
+    renderPanel();
+    return;
+  }
   const id = Number(el.closest<HTMLButtonElement>('button[data-res]')?.dataset.res);
   if (Number.isInteger(id) && sim.residents[id] && !sim.residents[id].gone) {
     selected = id; selB = -1; follow = false;
@@ -478,6 +490,7 @@ function renderDash(force = false) {
   el.classList.toggle('has-trend', !ranges.hidden);
   ranges.querySelectorAll<HTMLButtonElement>('[data-range]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.range) === dashRange)));
   const panel = el.querySelector<HTMLElement>('.dash-body')!;
+  if (!force && (panel.querySelector(':focus-visible') || dashPressed)) { dashSig = ''; return; }
   const scroll = panel.scrollTop;
   panel.innerHTML = (dashTabId === 'ov' ? dashHTML(sim, lang) : dashTab(sim, lang, dashTabId, { fem: (id) => persons[id]?.look.female }));
   panel.scrollTop = scroll;

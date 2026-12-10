@@ -49,3 +49,7 @@ assert.deepEqual(trendRows([], 7), []);
 assert.deepEqual(trendRows([[1], [4], [5], [11]], 7), [[5], [11]]);
 assert.equal(trendRows(s.hist, 7).length, 7);
 assert.equal(trendRows(s.hist, 360).length, s.hist.length);
+
+const buildings = dashTab(resumed, 'ko', 'bld', {fem: () => undefined});
+assert.match(buildings, /개별 완공 건물/);
+for (const b of resumed.buildings) assert.match(buildings, new RegExp(`data-bld="${b.id}"`));
