@@ -50,6 +50,7 @@ button[aria-pressed="true"] { border-color: var(--brass); color: var(--brass); }
 #chron { position: fixed; left: 10px; bottom: 64px; width: min(340px, calc(100vw - 20px)); max-height: 42vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); padding: 8px 10px; font-size: 12px; pointer-events: auto; line-height: 1.45; }
 #chron h3 { margin: 0 0 4px; font-size: 13px; font-weight: 600; }
 #chron .ce { display: grid; grid-template-columns: 36px 1fr; gap: 6px; padding: 3px 0; border-top: 1px solid var(--line); }
+#chron .ce i { font-style: normal; opacity: .6; margin-left: 4px }
 #chron .ce b { color: var(--brass); font-weight: 600; }
 @media (max-width: 899px) { body.iv-open #chron { display: none; } }
 .bbtn .ic { display: none; }

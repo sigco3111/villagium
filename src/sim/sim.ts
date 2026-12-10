@@ -194,7 +194,7 @@ export class Sim {
     const al = this.alive.filter((r) => r.visitUntil === undefined);
     for (const r of al) {
       const age = this.gameDay - (r.since ?? 1);
-      if (r.role === 'child' && age >= 40) { r.role = 'villager'; this.story('grown', r.nameIdx); }
+      if (r.role === 'child' && age >= (this.alive.some((o) => o.role === 'teacher') ? 32 : 40)) { r.role = 'villager'; this.story('grown', r.nameIdx); }
       else if (r.role !== 'child' && r.role !== 'elder' && r.role !== 'merchant' && age >= 260) { r.role = 'elder'; this.release(r); this.story('elderNow', r.nameIdx); }
       else if (r.role === 'elder' && age >= 300 && this.rng.next() < 0.004 && al.length > 12) { r.gone = true; this.release(r); this.log('died'); this.story('oldAge', r.nameIdx); this.bury(r); this.assignHomes(); }
     }
@@ -322,7 +322,7 @@ export class Sim {
     if (R.stage === 'none') {
       if (this.time >= this.nextRaid && this.alive.length < TUNE.minRaid) this.nextRaid = this.time + DAY_SECONDS; // a tiny hamlet is not worth raiding yet
       else if (this.time >= this.nextRaid) {
-        R.stage = 'warn'; R.t = [30, 55, 85][this.policy.alert]; R.size = Math.max(1, Math.min(3 + Math.floor(this.gameDay / 4), 1 + Math.floor(this.alive.length / 3), 7 + Math.min(7, Math.floor(this.gameDay / 20)) + Math.floor(this.alive.length / 12))); if (this.gameDay >= 25 && this.rng.range(0, 1) < 0.2) R.size = Math.ceil(R.size * 1.5); R.size = Math.min(Math.ceil(R.size * TUNE.sizeMul), TUNE.sizeCap); { const h = (this.gameDay * 7 + this.seed * 3) % 10; R.kind = this.gameDay >= 15 && h < 3 ? 'thief' : this.gameDay >= 40 && h < 5 ? 'arson' : 'raid'; if (R.kind === 'thief') R.size = Math.max(2, Math.ceil(R.size * 0.6)); } this.raidDeaths = 0; // trials grow with the village; one raid in five is a big one this.log('raidWarn'); this.story('raidFirst', undefined, R.size, 'raidFirst');
+        R.stage = 'warn'; R.t = [30, 55, 85][this.policy.alert] + 10 * this.alive.filter((r) => r.role === 'scout').length; R.size = Math.max(1, Math.min(3 + Math.floor(this.gameDay / 4), 1 + Math.floor(this.alive.length / 3), 7 + Math.min(7, Math.floor(this.gameDay / 20)) + Math.floor(this.alive.length / 12))); if (this.gameDay >= 25 && this.rng.range(0, 1) < 0.2) R.size = Math.ceil(R.size * 1.5); R.size = Math.min(Math.ceil(R.size * TUNE.sizeMul), TUNE.sizeCap); { const h = (this.gameDay * 7 + this.seed * 3) % 10; R.kind = this.gameDay >= 15 && h < 3 ? 'thief' : this.gameDay >= 40 && h < 5 ? 'arson' : 'raid'; if (R.kind === 'thief') R.size = Math.max(2, Math.ceil(R.size * 0.6)); } this.raidDeaths = 0; // trials grow with the village; one raid in five is a big one this.log('raidWarn'); this.story('raidFirst', undefined, R.size, 'raidFirst');
         for (const r of this.alive) r.left = 0;
       }
       return;
@@ -525,8 +525,26 @@ export class Sim {
   }
 
   /** I7: village goal quests: one at a time, a few days to meet it; success lifts reputation and mood, failure dents them */
+  /** I8: specialist jobs. Idle villagers take a trade when the village has the need or the building for it; each trade has a small daily effect. No rng. */
+  private specialize(pop: number) {
+    const c = (k: BuildingKind) => this.count(k);
+    const want: [Role, number][] = [['hunter', pop >= 20 ? 2 : pop >= 8 ? 1 : 0], ['woodcutter', pop >= 25 ? 2 : pop >= 10 ? 1 : 0], ['miner', pop >= 25 ? 2 : pop >= 10 ? 1 : 0], ['fisher', pop >= 12 ? 1 : 0], ['herder', c('farm') >= 2 ? 1 : 0], ['smith', Math.min(2, c('smithy'))], ['priest', Math.min(1, c('chapel'))], ['healer', c('well') >= 1 && pop >= 14 ? 1 : 0], ['brewer', Math.min(1, c('tavern'))], ['bard', c('tavern') >= 1 && pop >= 18 ? 1 : 0], ['weaver', Math.min(1, c('market'))], ['scout', Math.min(2, c('tower'))], ['teacher', c('house') >= 8 ? 1 : 0]];
+    const pool = this.alive.filter((r) => r.role === 'villager' && r.visitUntil === undefined);
+    for (const [k, n] of want) { const cur = this.alive.filter((r) => r.role === k).length; if (cur < n && pool.length > 3) { const r = pool.shift()!; r.role = k; this.release(r); this.story('spec_' + k, r.nameIdx); } else if (cur > n) { const r = this.alive.find((o) => o.role === k); if (r) r.role = 'villager'; } }
+  }
+  private specEffects() {
+    const n = (k: Role) => this.alive.filter((r) => r.role === k && r.visitUntil === undefined).length;
+    const R = this.res;
+    R.food += 0.6 * n('hunter') + 0.6 * n('fisher') + 0.4 * n('herder'); R.wood += 0.8 * n('woodcutter'); R.stone += 0.6 * n('miner'); R.tools += 0.4 * n('smith');
+    this.coin += 0.5 * n('brewer') + 0.6 * n('weaver');
+    const mood = 0.5 * n('bard') + 0.8 * Math.min(1, n('priest')) + 0.3 * n('teacher') + 0.4 * n('brewer');
+    if (mood > 0) for (const r of this.alive) r.mood = Math.min(100, r.mood + mood);
+    if (n('priest')) this.rep = Math.min(100, this.rep + 0.15);
+    for (let i = 0; i < n('healer'); i++) { const sk = this.alive.find((r) => r.sick); if (sk) sk.sick = Math.max(0, (sk.sick ?? 0) - 2); }
+  }
   private questTick() {
     const d = this.gameDay; if (d === this.qDay) return; this.qDay = d;
+    this.specialize(this.alive.filter((r) => r.visitUntil === undefined).length); this.specEffects();
     const pop = this.alive.filter((r) => r.visitUntil === undefined).length, q = this.quest;
     if (q) {
       const ok = q.k === 'stock' ? this.res.food >= q.goal : q.k === 'market' ? this.count('market') > 0 : pop >= q.goal;
@@ -752,6 +770,15 @@ export class Sim {
           break;
         }
         case 'guard': opts.push({ s: w * 0.8 * (0.5 + jb.guard / 100), run: () => { const a = this.rng.range(0, 6.28), rad = VILLAGE_R - 1; this.go(r, 'patrol', 'job', Math.cos(a) * rad, Math.sin(a) * rad, 14); } }); break;
+        case 'hunter': case 'fisher': case 'herder': opts.push({ s: w * 0.9, run: () => { this.goGather(r, 'forage', 'job', 18); } }); break;
+        case 'woodcutter': opts.push({ s: w * 0.9, run: () => { this.goGather(r, 'wood', 'job', 18); } }); break;
+        case 'miner': opts.push({ s: w * 0.9, run: () => { this.goGather(r, 'stone', 'job', 18); } }); break;
+        case 'smith': case 'priest': case 'healer': case 'brewer': case 'bard': case 'weaver': case 'scout': case 'teacher': {
+          const wk = ({ smith: 'smithy', priest: 'chapel', healer: 'well', brewer: 'tavern', bard: 'tavern', weaver: 'market', scout: 'tower', teacher: 'house' } as Record<string, BuildingKind>)[r.role], hb = this.buildings.find((b) => b.kind === wk && b.progress >= 1);
+          if (hb) opts.push({ s: w * 1.1, run: () => { const [x, z] = this.spot(hb, 1.6); this.go(r, 'chat', 'job', x, z, 16, hb.id); } });
+          if (site) opts.push({ s: w * 0.5, run: () => { const [x, z] = this.spot(site, 1.6); this.go(r, 'build', 'site', x, z, 20, site.id); } });
+          break;
+        }
         case 'child': opts.push({ s: w * 0.9, run: () => { const [x, z] = this.spot(this.bld(1), 3); this.go(r, 'play', 'job', x, z, 14, 1); } }); break;
         case 'elder': { const wb = this.bld(1)!; opts.push({ s: w * 0.8, run: () => { const [x, z] = this.spot(wb, 1.5); this.go(r, 'chat', 'job', x, z, 18, wb.id); } }); break; }
         default: {

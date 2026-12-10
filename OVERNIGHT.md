@@ -60,3 +60,10 @@ Mercenaries: 200 coin, during a raid, hit raiders x1.5 for that raid; delegate h
 ## R2-D village goal quests
 - One goal at a time (stock food / build a market / reach +3 residents), 8-10 day window, next one 8 days after. Success: rep +5, influence +5, mood +10. Failure: rep -2, mood -4. Chronicle lines, toast, and the goal is shown in the intervention panel. Saved (quest, qNext, qN).
 - Soaks: no-intervention over 21-28 days on 6/6 seeds; delegate 300 days alive on seeds 3 (pop 54) and 4 (pop 30).
+
+## R2-E chronicle rewind
+- Chronicle rows that name a living resident show a target mark and jump to that resident with the follow camera on tap.
+
+## R2-F specialist jobs (13 new)
+- hunter, woodcutter, miner, fisher, herder (no/farm need), smith (smithy), priest (chapel), healer (well), innkeeper (tavern), bard (tavern, pop 18), weaver (market), scout (tower, +10s raid warning each), teacher (8 houses, children grow up at 32 days). Villagers are promoted daily without rng, always leaving 3 villagers. Each has a small daily effect (specEffects in sim.ts), its own coat colour and hat, and an emoji label in the resident panel and dashboard.
+- Soaks: no-intervention over at 22-29 days on 6/6 seeds; delegate 300 days alive on seeds 3 (pop 41) and 4 (pop 76).

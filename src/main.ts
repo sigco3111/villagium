@@ -514,8 +514,9 @@ function renderChron(force = false) {
   setBtn('btn-chr', `<span class="ic">☰</span><span class="bt">${d.chronBtn}</span>`, chronOpen && !inSample);
   el.hidden = !chronOpen || inSample; if (el.hidden) { chronSig = ''; return; }
   const sig = lang + sim.chron.length + (sim.chron[sim.chron.length - 1]?.k ?? ''); if (!force && sig === chronSig) return; chronSig = sig;
-  const rows = sim.chron.slice().reverse().map((c) => `<div class="ce"><b>${c.d}${lang === 'ko' ? '일' : 'd'}</b><span>${chronLine(c)}</span></div>`).join('');
+  const rows = sim.chron.slice().reverse().map((c) => { const ri = c.a !== undefined && c.k !== 'season' ? sim.residents.findIndex((r) => !r.gone && r.nameIdx === c.a) : -1; return `<div class="ce"${ri >= 0 ? ` data-go="${ri}" style="cursor:pointer" title="${lang === 'ko' ? '눌러서 그 주민에게 이동' : 'Tap to jump to this resident'}"` : ''}><b>${c.d}${lang === 'ko' ? '일' : 'd'}</b><span>${chronLine(c)}</span>${ri >= 0 ? '<i>⌖</i>' : ''}</div>`; }).join('');
   el.innerHTML = `<h3>${d.chronTitle}</h3>${rows || `<div class="sub">${d.chronEmpty}</div>`}`;
+  el.querySelectorAll<HTMLElement>('.ce[data-go]').forEach((n) => n.onclick = () => { selected = Number(n.dataset.go); selB = -1; follow = true; renderPanel(); });
 }
 $('btn-chr').onclick = () => { chronOpen = !chronOpen; if (chronOpen) { if (!wide()) { ivOpen = false; dashOpen = false; } renderDash(true); renderIv(true); } renderChron(true); };
 let lastEv = 0, toastT = 0;

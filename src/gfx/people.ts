@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { bake, box, cap, cyl, M, Piece, sph, sharedMat } from './bake';
 import { Rng } from '../rng';
 
-export type Role = 'villager' | 'farmer' | 'builder' | 'guard' | 'merchant' | 'elder' | 'child' | 'raider';
+export type Role = 'villager' | 'farmer' | 'builder' | 'guard' | 'merchant' | 'elder' | 'child' | 'raider' | 'hunter' | 'woodcutter' | 'miner' | 'fisher' | 'herder' | 'smith' | 'priest' | 'healer' | 'brewer' | 'bard' | 'weaver' | 'scout' | 'teacher';
 export const ROLES: Role[] = ['villager', 'farmer', 'builder', 'guard', 'merchant', 'elder', 'child'];
 
 const SKIN = [0xf2cfae, 0xe8b996, 0xd7a07a, 0xbf8660, 0xa06a47, 0x7d4d33, 0xf6dcc4];
@@ -15,6 +15,7 @@ export type PersonLook = {
   height: number; width: number; female: boolean;
 };
 
+export const ROLE_COAT: Partial<Record<Role, number>> = { hunter: 0x4f7a3a, woodcutter: 0x8a5a2b, miner: 0x6b7078, fisher: 0x3a6f9a, herder: 0x9a9a4a, smith: 0x3a3436, priest: 0xeeeeee, healer: 0x2f9a8f, brewer: 0xd18a2a, bard: 0x8a4fb0, weaver: 0xd86a9a, scout: 0x2f5a3a, teacher: 0x2b3f7a };
 export function rollLook(rng: Rng, role: Role): PersonLook {
   const female = rng.chance(0.5);
   let height = rng.range(0.94, 1.08);
@@ -23,7 +24,7 @@ export function rollLook(rng: Rng, role: Role): PersonLook {
   return {
     role, female, height: role === 'child' ? 1 : height, width: rng.range(0.9, 1.12),
     skin: rng.pick(SKIN), hair: elder ? rng.pick([0xcfcfcf, 0xe6e6e6, 0xaaaaaa]) : rng.pick(HAIR),
-    tunic: role === 'guard' ? rng.pick([0x5a6a7a, 0x6a4a4a, 0x4a5a6a]) : rng.pick(TUNIC),
+    tunic: ROLE_COAT[role] ?? (role === 'guard' ? rng.pick([0x5a6a7a, 0x6a4a4a, 0x4a5a6a]) : rng.pick(TUNIC)),
     pants: rng.pick(PANTS), hairStyle: rng.int(0, 4),
   };
 }
