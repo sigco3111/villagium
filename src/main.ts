@@ -550,8 +550,8 @@ function updateHud() {
   $('resbar').innerHTML = (['food', 'wood', 'stone', 'tools'] as const).map((k) => `<span>${d.res[k]}<b>${Math.floor(rs[k])}</b></span>`).join('');
   renderIv(); renderChron(); renderDash();
   { const vn = sim.name + ' · ' + d.tiers[sim.tier]; if ($('vname').textContent !== vn) $('vname').textContent = vn; }
-  { const R = sim.raid, al = $('alarm'); const msg = R.stage === 'warn' ? d.alarmWarn.replace('{n}', String(R.size)).replace('{s}', String(Math.max(0, Math.ceil(R.t)))) : R.stage === 'attack' ? d.alarmAttack.replace('{n}', String(R.raiders.length)) : '';
-    if (al.textContent !== msg) al.textContent = msg; document.body.classList.toggle('raid-warn', R.stage === 'warn'); document.body.classList.toggle('raid-atk', R.stage === 'attack'); }
+  { const R = sim.raid, al = $('alarm'); const msg = !inSample && R.stage === 'warn' ? d.alarmWarn.replace('{n}', String(R.size)).replace('{s}', String(Math.max(0, Math.ceil(R.t)))) : !inSample && R.stage === 'attack' ? d.alarmAttack.replace('{n}', String(R.raiders.length)) : '';
+    if (al.textContent !== msg) al.textContent = msg; document.body.classList.toggle('raid-warn', !inSample && R.stage === 'warn'); document.body.classList.toggle('raid-atk', !inSample && R.stage === 'attack'); document.body.dataset.raid = inSample ? 'none' : R.stage; }
   const ev = sim.events[sim.events.length - 1];
   if (ev && ev.t !== lastEv) { lastEv = ev.t; cue(ev.key); $('toast').textContent = `${ev.kind ? d.kinds[ev.kind] + ' ' : ''}${d.ev[ev.key as keyof typeof d.ev] ?? ev.key}`; $('toast').classList.add('on'); toastT = 4; }
 }
@@ -633,7 +633,6 @@ function frame() {
       if (sim.drought > 0 && Math.random() < 0.5) fx.emit(focus.x, 0, focus.z, 'spark');
       if (sim.cold > 0) sim.alive.forEach((r, i) => { if (r.gone || Math.random() > dt * 1.5) return; const p = persons[i]; if (p) sfx.emit(p.root.position.x, p.root.position.y + 1.5, p.root.position.z, 'smoke'); });
     }
-    document.body.dataset.raid = sim.raid.stage;
     if (sim.weather !== 'clear' && speed > 0) { for (let k = 0; k < (sim.weather === 'rain' ? 5 : 2); k++) wfx.emit(focus.x, 0, focus.z, sim.weather); }
     if (speed > 0 && Math.random() < Math.min(1, dt * 6)) { const hs = sim.buildings.filter((b) => b.progress >= 1 && (b.kind === 'house' || b.kind === 'smithy' || b.kind === 'tavern')); const b = hs[Math.floor(Math.random() * hs.length)]; if (b) sfx.emit(b.x + 0.6, terrain.heightAt(b.x, b.z) + 2.6, b.z - 0.5, 'smoke'); }
     if (sim.festival > 0 && speed > 0 && Math.random() < 0.6) fx.emit(0, 0, 0, 'spark');

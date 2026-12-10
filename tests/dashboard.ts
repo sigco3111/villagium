@@ -1,0 +1,38 @@
+import { strict as assert } from 'node:assert';
+import { Sim, DAY_SECONDS, type SaveData } from '../src/sim/sim';
+import { Terrain } from '../src/gfx/terrain';
+import { dashTab, TABS } from '../src/dashx';
+
+const s = new Sim(new Terrain(1), 1, 'Dashboard test');
+const historic = JSON.parse(JSON.stringify(s.save())) as SaveData;
+delete historic.st; delete historic.hs; historic.simTime = 6 * DAY_SECONDS;
+const old = new Sim(new Terrain(1), 1, 'Legacy save');
+old.load(historic);
+assert.equal(old.gameDay, 7);
+assert.equal(old.stats.from, 7);
+assert.deepEqual(old.hist, []);
+assert.equal(old.residents.length, historic.residents.length);
+assert.equal(old.buildings.length, historic.buildings.length);
+assert.match(dashTab(old, 'ko', 'res', {fem: () => undefined}), /직전 일간 증감 –/);
+
+s.setDelegate(true);
+for (let t = 0; t < 45 * DAY_SECONDS * 10; t++) s.advance(0.1, 1);
+assert.equal(s.over, false);
+assert.ok(s.hist.length >= 40);
+assert.ok(s.hist.every((r, i, a) => r.length === 18 && r.every(Number.isFinite) && (!i || a[i - 1][0] < r[0])));
+assert.ok(s.stats.raids.length > 0);
+assert.equal(s.stats.raids.length, (s.stats.ev.raidWin ?? 0) + (s.stats.ev.raidLoss ?? 0));
+assert.ok(s.stats.raids.every((r) => r.food >= 0 && r.wood >= 0 && r.hit >= 0));
+assert.ok(Math.abs(Object.values(s.stats.coin).reduce((a, v) => a + v, 0) - s.coin) < 1e-7);
+assert.equal(s.stats.built, s.stats.ev.built);
+const data = JSON.parse(JSON.stringify(s.save())) as SaveData;
+assert.equal(data.v, 2);
+const resumed = new Sim(new Terrain(1), 1, 'Resumed');
+resumed.load(data);
+assert.deepEqual(resumed.hist, data.hs);
+assert.deepEqual(resumed.stats, s.stats);
+assert.equal(resumed.plagueDeaths, s.plagueDeaths);
+resumed.advance(0.1, 1);
+assert.equal(resumed.hist.length, s.hist.length);
+for (const lang of ['ko','en'] as const) for (const tab of TABS.slice(1)) assert.doesNotMatch(dashTab(resumed, lang, tab, {fem: (i) => i % 2 === 0}), /NaN|undefined/);
+console.log('Dashboard save migration, currency reconciliation, raid records, and bilingual rendering passed');
